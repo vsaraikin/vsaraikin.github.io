@@ -1,0 +1,14 @@
+.claude
+.vscode
+CLAUDE.md
+*.txt
+
+# Hugo
+public/
+.hugo_build.lock
+resources/_gen/
+
+# Local development
+.DS_Store
+node_modules/
+__pycache__/
