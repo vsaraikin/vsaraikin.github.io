@@ -1,0 +1,194 @@
+{{ define "main" }}
+<style>
+  .post-container {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+  
+  .post-header {
+    margin-bottom: 40px;
+  }
+  
+  .post-title {
+    font-family: 'Source Serif Pro', serif;
+    font-size: 28px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    color: #4a4b4f;
+  }
+  
+  .post-date {
+    color: #9d9d9d;
+    font-style: italic;
+    margin-bottom: 20px;
+  }
+  
+  .post-tags {
+    color: #9d9d9d;
+    font-size: 14px;
+    margin-top: -12px;
+    margin-bottom: 20px;
+  }
+
+  .post-toc {
+    margin: 0 0 36px 0;
+    padding: 12px 18px;
+    border: 1px solid #e5e5e5;
+    border-radius: 4px;
+    font-size: 15px;
+  }
+
+  .post-toc summary {
+    cursor: pointer;
+    font-weight: 500;
+    color: #4a4b4f;
+  }
+
+  .post-toc ul {
+    list-style: none;
+    padding-left: 0;
+    margin: 10px 0 2px 0;
+  }
+
+  .post-toc ul ul {
+    padding-left: 18px;
+    margin: 2px 0 6px 0;
+  }
+
+  .post-toc li {
+    line-height: 1.7;
+  }
+
+  .post-toc a {
+    text-decoration: none;
+  }
+
+  .post-toc a:hover {
+    text-decoration: underline;
+  }
+
+  .post-content h2, .post-content h3 {
+    scroll-margin-top: 20px;
+  }
+
+  .post-content table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 0 0 24px 0;
+    font-size: 15px;
+  }
+
+  .post-content th, .post-content td {
+    padding: 6px 12px;
+    border-bottom: 1px solid #e5e5e5;
+    text-align: left;
+  }
+
+  .post-content th {
+    font-weight: 600;
+    border-bottom: 1px solid #c9c9c9;
+  }
+
+  .post-description {
+    font-style: italic;
+    color: #666;
+    margin-bottom: 30px;
+    font-size: 17px;
+  }
+  
+  .post-content {
+    line-height: 1.8;
+  }
+  
+  .post-content h2 {
+    font-family: 'Source Serif Pro', serif;
+    font-size: 24px;
+    font-weight: 600;
+    margin: 30px 0 20px 0;
+    color: #4a4b4f;
+  }
+  
+  .post-content p {
+    margin-bottom: 20px;
+  }
+  
+  .post-content img {
+    display: block;
+    width: 80%;
+    max-width: 80%;
+    height: auto;
+    margin: 2rem auto;
+    border-radius: 4px;
+  }
+  
+  /* Style for image captions (typically placed in an <em> tag after an image) */
+  .post-content img + em {
+    display: block;
+    text-align: center;
+    font-size: 0.9em;
+    color: #777;
+    margin-top: -0.5rem;
+    margin-bottom: 2rem;
+  }
+  
+  .post-content em {
+    color: #666;
+  }
+  
+  /* Charts from scripts/charts.py carry their own labels, so give them the full column */
+  .post-content img[src*="chart-"] {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 0;
+  }
+
+  @media (max-width: 768px) {
+    .post-content img {
+      width: 100%;
+      max-width: 100%;
+    }
+  }
+
+  .back-link {
+    display: inline-block;
+    margin-top: 50px;
+    margin-bottom: 30px;
+    color: #8f6a60;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+  
+  .back-link:hover {
+    color: #6b5046;
+  }
+</style>
+
+<div class="post-container">
+  <div class="post-header">
+    <h1 class="post-title">{{ .Title }}</h1>
+    <div class="post-date">
+      {{ .Date.Format "January 2, 2006" }}{{ if gt .WordCount 200 }} · {{ .ReadingTime }} minute read{{ end }}
+    </div>
+    {{ with .Params.tags }}
+    <div class="post-tags">{{ range $i, $t := . }}{{ if $i }}, {{ end }}{{ $t }}{{ end }}</div>
+    {{ end }}
+  </div>
+
+  {{ if and (gt .WordCount 1200) (gt (len .Fragments.Headings) 0) }}
+  <details class="post-toc">
+    <summary>Contents</summary>
+    {{ .TableOfContents }}
+  </details>
+  {{ end }}
+  
+  <div class="post-content">
+    {{ .Content }}
+  </div>
+  
+  <a href="{{ "/" | relURL }}" class="back-link">← Back to home</a>
+</div>
+{{ end }}
