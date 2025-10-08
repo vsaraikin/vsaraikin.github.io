@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 608" width="680" height="608" role="img" aria-label="JSON marshal time per library for simple, nested and complex payloads">
+<title>JSON marshal time per library for simple, nested and complex payloads</title>
+<text x="0.0" y="20.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Simple struct, 100 objects</text>
+<text x="140.0" y="49.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">easyjson</text>
+<path d="M150.0,38.0 h86.9 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-86.9 z" fill="#257de0"/>
+<text x="248.9" y="49.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">3.84 µs</text>
+<text x="305.2" y="49.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">4.5x stdlib</text>
+<text x="140.0" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">jsoniter</text>
+<path d="M150.0,64.0 h142.6 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-142.6 z" fill="#257de0"/>
+<text x="304.6" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">6.18 µs</text>
+<text x="360.9" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">2.8x stdlib</text>
+<text x="140.0" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">sonic</text>
+<path d="M150.0,90.0 h290.8 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-290.8 z" fill="#257de0"/>
+<text x="452.8" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">12.4 µs</text>
+<text x="509.1" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.4x stdlib</text>
+<text x="140.0" y="127.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">go-json</text>
+<path d="M150.0,116.0 h295.3 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-295.3 z" fill="#257de0"/>
+<text x="457.3" y="127.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">12.6 µs</text>
+<text x="513.6" y="127.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.4x stdlib</text>
+<text x="140.0" y="153.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">segmentio</text>
+<path d="M150.0,142.0 h383.1 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-383.1 z" fill="#257de0"/>
+<text x="545.1" y="153.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">16.3 µs</text>
+<text x="601.4" y="153.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.1x stdlib</text>
+<text x="140.0" y="179.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">stdlib</text>
+<path d="M150.0,168.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#b4b5b9"/>
+<text x="568.0" y="179.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">17.3 µs</text>
+<line x1="150" y1="34" x2="150" y2="186" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="214.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Nested struct, 100 objects</text>
+<text x="140.0" y="243.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">easyjson</text>
+<path d="M150.0,232.0 h126.3 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-126.3 z" fill="#257de0"/>
+<text x="288.3" y="243.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">34.8 µs</text>
+<text x="344.6" y="243.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">3.1x stdlib</text>
+<text x="140.0" y="269.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">jsoniter</text>
+<path d="M150.0,258.0 h204.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-204.0 z" fill="#257de0"/>
+<text x="366.0" y="269.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">55.6 µs</text>
+<text x="422.3" y="269.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">2.0x stdlib</text>
+<text x="140.0" y="295.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">sonic</text>
+<path d="M150.0,284.0 h281.4 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-281.4 z" fill="#257de0"/>
+<text x="443.4" y="295.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">76.3 µs</text>
+<text x="499.7" y="295.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.4x stdlib</text>
+<text x="140.0" y="321.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">go-json</text>
+<path d="M150.0,310.0 h308.3 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-308.3 z" fill="#257de0"/>
+<text x="470.3" y="321.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">83.5 µs</text>
+<text x="526.6" y="321.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.3x stdlib</text>
+<text x="140.0" y="347.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">segmentio</text>
+<path d="M150.0,336.0 h380.3 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-380.3 z" fill="#257de0"/>
+<text x="542.3" y="347.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">102.7 µs</text>
+<text x="605.5" y="347.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.1x stdlib</text>
+<text x="140.0" y="373.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">stdlib</text>
+<path d="M150.0,362.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#b4b5b9"/>
+<text x="568.0" y="373.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">109.6 µs</text>
+<line x1="150" y1="228" x2="150" y2="380" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="408.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Complex struct, 50 objects</text>
+<text x="140.0" y="437.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">easyjson</text>
+<path d="M150.0,426.0 h105.4 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-105.4 z" fill="#257de0"/>
+<text x="267.4" y="437.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">65.2 µs</text>
+<text x="323.7" y="437.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">3.7x stdlib</text>
+<text x="140.0" y="463.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">jsoniter</text>
+<path d="M150.0,452.0 h144.2 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-144.2 z" fill="#257de0"/>
+<text x="306.2" y="463.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">88.4 µs</text>
+<text x="362.5" y="463.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">2.8x stdlib</text>
+<text x="140.0" y="489.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">sonic</text>
+<path d="M150.0,478.0 h223.9 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-223.9 z" fill="#257de0"/>
+<text x="385.9" y="489.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">135.9 µs</text>
+<text x="449.1" y="489.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.8x stdlib</text>
+<text x="140.0" y="515.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">go-json</text>
+<path d="M150.0,504.0 h270.3 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-270.3 z" fill="#257de0"/>
+<text x="432.3" y="515.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">163.6 µs</text>
+<text x="495.5" y="515.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.5x stdlib</text>
+<text x="140.0" y="541.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">segmentio</text>
+<path d="M150.0,530.0 h352.2 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-352.2 z" fill="#257de0"/>
+<text x="514.2" y="541.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">212.4 µs</text>
+<text x="577.4" y="541.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">1.2x stdlib</text>
+<text x="140.0" y="567.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">stdlib</text>
+<path d="M150.0,556.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#b4b5b9"/>
+<text x="568.0" y="567.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">244.5 µs</text>
+<line x1="150" y1="422" x2="150" y2="574" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="598.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">Microseconds per call, lower is better. Each panel has its own scale. encoding/json in gray.</text>
+</svg>
