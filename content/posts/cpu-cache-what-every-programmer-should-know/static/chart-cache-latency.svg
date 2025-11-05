@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 144" width="680" height="144" role="img" aria-label="Access latency by memory level: L1 about 1 ns, L2 about 4 ns, L3 about 12 ns, RAM about 100 ns">
+<title>Access latency by memory level: L1 about 1 ns, L2 about 4 ns, L3 about 12 ns, RAM about 100 ns</title>
+<text x="140.0" y="25.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">L1 cache</text>
+<path d="M150.0,14.0 h2.0 a2.05,2.05 0 0 1 2.05,2.05 v9.9 a2.05,2.05 0 0 1 -2.05,2.05 h-2.0 z" fill="#257de0"/>
+<text x="162.1" y="25.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">1 ns</text>
+<text x="197.7" y="25.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">4 cycles</text>
+<text x="140.0" y="51.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">L2 cache</text>
+<path d="M150.0,40.0 h12.4 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-12.4 z" fill="#257de0"/>
+<text x="174.4" y="51.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">4 ns</text>
+<text x="210.0" y="51.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">12 cycles</text>
+<text x="140.0" y="77.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">L3 cache</text>
+<path d="M150.0,66.0 h45.2 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-45.2 z" fill="#257de0"/>
+<text x="207.2" y="77.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">12 ns</text>
+<text x="249.7" y="77.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">40 cycles</text>
+<text x="140.0" y="103.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">RAM</text>
+<path d="M150.0,92.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#257de0"/>
+<text x="568.0" y="103.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">100 ns</text>
+<text x="617.4" y="103.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">400 cycles</text>
+<line x1="150" y1="10" x2="150" y2="110" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="134.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">Approximate latency of one access, lower is better.</text>
+</svg>

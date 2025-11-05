@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 386" width="680" height="386" role="img" aria-label="Four benchmarks from this post where the cache-friendly version is 6x to 50x faster">
+<title>Four benchmarks from this post where the cache-friendly version is 6x to 50x faster</title>
+<text x="0.0" y="20.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Array sum: sequential vs random index</text>
+<text x="140.0" y="49.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Sequential</text>
+<path d="M150.0,38.0 h4.0 a3.967741935483871,3.967741935483871 0 0 1 3.967741935483871,3.967741935483871 v6.1 a3.967741935483871,3.967741935483871 0 0 1 -3.967741935483871,3.967741935483871 h-4.0 z" fill="#257de0"/>
+<text x="165.9" y="49.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">12 ms</text>
+<text x="140.0" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Random</text>
+<path d="M150.0,64.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#f47230"/>
+<text x="568.0" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">620 ms</text>
+<text x="617.4" y="75.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">~50x</text>
+<line x1="150" y1="34" x2="150" y2="82" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="110.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Matrix traversal: row-major vs column-major</text>
+<text x="140.0" y="139.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Row-major</text>
+<path d="M150.0,128.0 h50.5 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-50.5 z" fill="#257de0"/>
+<text x="212.5" y="139.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">245 ms</text>
+<text x="140.0" y="165.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Column-major</text>
+<path d="M150.0,154.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#f47230"/>
+<text x="568.0" y="165.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">1,842 ms</text>
+<text x="631.2" y="165.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">7.5x</text>
+<line x1="150" y1="124" x2="150" y2="172" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="200.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Iteration: std::vector vs std::list</text>
+<text x="140.0" y="229.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Vector</text>
+<path d="M150.0,218.0 h33.7 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-33.7 z" fill="#257de0"/>
+<text x="195.7" y="229.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">8 ms</text>
+<text x="140.0" y="255.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">List</text>
+<path d="M150.0,244.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#f47230"/>
+<text x="568.0" y="255.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">87 ms</text>
+<text x="610.5" y="255.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">~10x</text>
+<line x1="150" y1="214" x2="150" y2="262" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="290.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Two counters, two threads: padded vs sharing a cache line</text>
+<text x="140.0" y="319.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">Padded</text>
+<path d="M150.0,308.0 h59.8 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-59.8 z" fill="#257de0"/>
+<text x="221.8" y="319.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">7,000 ns</text>
+<text x="140.0" y="345.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="end" font-weight="400">False sharing</text>
+<path d="M150.0,334.0 h406.0 a4,4 0 0 1 4,4 v6.0 a4,4 0 0 1 -4,4 h-406.0 z" fill="#f47230"/>
+<text x="568.0" y="345.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#4a4b4f" text-anchor="start" font-weight="500">45,000 ns</text>
+<text x="638.1" y="345.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">6.4x</text>
+<line x1="150" y1="304" x2="150" y2="352" stroke="#e4e4e4" stroke-width="1"/>
+<text x="0.0" y="376.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">Same work in both rows of each pair; only the memory layout or access order changes. Each pair has its own scale.</text>
+</svg>
