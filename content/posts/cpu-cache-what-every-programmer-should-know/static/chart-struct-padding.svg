@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 248" width="680" height="248" role="img" aria-label="BadLayout takes 24 bytes with 14 bytes of padding, GoodLayout takes 16 bytes with 6 bytes of padding">
+<title>BadLayout takes 24 bytes with 14 bytes of padding, GoodLayout takes 16 bytes with 6 bytes of padding</title>
+<text x="0.0" y="18.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">BadLayout: 24 bytes</text>
+<rect x="0" y="44" width="18" height="34" rx="3" fill="#257de0"/>
+<text x="9.0" y="40.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4a4b4f" text-anchor="middle" font-weight="400">a</text>
+<rect x="20" y="44" width="138" height="34" rx="3" fill="#e9e9eb"/>
+<text x="89.0" y="65.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">padding, 7 B</text>
+<rect x="160" y="44" width="158" height="34" rx="3" fill="#84b9f3"/>
+<text x="239.0" y="65.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#1a1a1a" text-anchor="middle" font-weight="500">double b</text>
+<rect x="320" y="44" width="18" height="34" rx="3" fill="#1757ac"/>
+<text x="329.0" y="40.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4a4b4f" text-anchor="middle" font-weight="400">c</text>
+<rect x="340" y="44" width="138" height="34" rx="3" fill="#e9e9eb"/>
+<text x="409.0" y="65.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">padding, 7 B</text>
+<line x1="0" y1="82" x2="0" y2="88" stroke="#85868a" stroke-width="1"/>
+<text x="0.0" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">0</text>
+<line x1="159" y1="82" x2="159" y2="88" stroke="#85868a" stroke-width="1"/>
+<text x="159.0" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">8</text>
+<line x1="319" y1="82" x2="319" y2="88" stroke="#85868a" stroke-width="1"/>
+<text x="319.0" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">16</text>
+<line x1="479" y1="82" x2="479" y2="88" stroke="#85868a" stroke-width="1"/>
+<text x="479.0" y="101.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">24</text>
+<text x="0.0" y="134.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">GoodLayout: 16 bytes</text>
+<rect x="0" y="160" width="158" height="34" rx="3" fill="#84b9f3"/>
+<text x="79.0" y="181.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" fill="#1a1a1a" text-anchor="middle" font-weight="500">double b</text>
+<rect x="160" y="160" width="18" height="34" rx="3" fill="#257de0"/>
+<text x="169.0" y="156.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4a4b4f" text-anchor="middle" font-weight="400">a</text>
+<rect x="180" y="160" width="18" height="34" rx="3" fill="#1757ac"/>
+<text x="189.0" y="156.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="11" fill="#4a4b4f" text-anchor="middle" font-weight="400">c</text>
+<rect x="200" y="160" width="118" height="34" rx="3" fill="#e9e9eb"/>
+<text x="259.0" y="181.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">padding, 6 B</text>
+<line x1="0" y1="198" x2="0" y2="204" stroke="#85868a" stroke-width="1"/>
+<text x="0.0" y="217.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">0</text>
+<line x1="159" y1="198" x2="159" y2="204" stroke="#85868a" stroke-width="1"/>
+<text x="159.0" y="217.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">8</text>
+<line x1="319" y1="198" x2="319" y2="204" stroke="#85868a" stroke-width="1"/>
+<text x="319.0" y="217.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="middle" font-weight="400">16</text>
+<text x="0.0" y="238.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">One cell per byte. Same three fields in both; gray is padding the compiler inserts for alignment.</text>
+</svg>
