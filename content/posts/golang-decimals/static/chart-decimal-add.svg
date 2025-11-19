@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 206" width="680" height="206" role="img" aria-label="How shopspring/decimal adds 1.20 and 0.005: rescale to a common exponent, add the integers, return a new Decimal">
+<title>How shopspring/decimal adds 1.20 and 0.005: rescale to a common exponent, add the integers, return a new Decimal</title>
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#85868a"/></marker></defs>
+<text x="0.0" y="14.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">Operands</text>
+<text x="240.0" y="14.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">1. Rescale to the smaller exp</text>
+<text x="480.0" y="14.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="600">2. Add the big.Int values</text>
+<rect x="0" y="28" width="200" height="62" rx="6" fill="#ffffff" stroke="#e4e4e4" stroke-width="1"/>
+<text x="12.0" y="46.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">1.20</text>
+<text x="12.0" y="65.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">value = 120</text>
+<text x="12.0" y="82.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">exp   = -2</text>
+<rect x="240" y="28" width="200" height="62" rx="6" fill="#eef5fd" stroke="#257de0" stroke-width="1"/>
+<text x="252.0" y="46.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">1.20, rescaled (× 10¹)</text>
+<text x="252.0" y="65.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">value = 1200</text>
+<text x="252.0" y="82.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">exp   = -3</text>
+<line x1="204" y1="59" x2="234" y2="59" stroke="#85868a" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="0" y="106" width="200" height="62" rx="6" fill="#ffffff" stroke="#e4e4e4" stroke-width="1"/>
+<text x="12.0" y="124.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">0.005</text>
+<text x="12.0" y="143.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">value = 5</text>
+<text x="12.0" y="160.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">exp   = -3</text>
+<rect x="240" y="106" width="200" height="62" rx="6" fill="#ffffff" stroke="#e4e4e4" stroke-width="1"/>
+<text x="252.0" y="124.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">0.005, unchanged</text>
+<text x="252.0" y="143.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">value = 5</text>
+<text x="252.0" y="160.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">exp   = -3</text>
+<line x1="204" y1="137" x2="234" y2="137" stroke="#85868a" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="480" y="67" width="200" height="62" rx="6" fill="#eef5fd" stroke="#257de0" stroke-width="1"/>
+<text x="492.0" y="85.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#85868a" text-anchor="start" font-weight="400">3. New Decimal = 1.205</text>
+<text x="492.0" y="104.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">value = 1205</text>
+<text x="492.0" y="121.0" font-family="SFMono-Regular, Menlo, Consolas, monospace" font-size="13" fill="#4a4b4f" text-anchor="start" font-weight="400">exp   = -3</text>
+<line x1="444" y1="59" x2="474" y2="88" stroke="#85868a" stroke-width="1.2" marker-end="url(#arr)"/>
+<line x1="444" y1="137" x2="474" y2="108" stroke="#85868a" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="0.0" y="196.0" font-family="Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11.5" fill="#85868a" text-anchor="start" font-weight="400">Blue boxes are fresh heap allocations: the rescaled copy and the result each need a new big.Int.</text>
+</svg>
