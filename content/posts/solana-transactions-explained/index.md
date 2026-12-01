@@ -1,6 +1,7 @@
 ---
 title: "How Solana Transactions Work: A Complete Guide"
 date: 2026-01-14
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into Solana's transaction model: accounts, programs, instructions, and the entire lifecycle from submission to confirmation."
 tags: ["blockchain", "solana"]
@@ -39,7 +40,7 @@ Every account has these fields:
 │  data                     [u8]       (arbitrary bytes)      │
 │  owner                    Pubkey     (program that controls)│
 │  executable               bool       (is this code?)        │
-│  rent_epoch               u64        (rent tracking)        │
+│  rent_epoch               u64        (deprecated)           │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -95,19 +96,21 @@ To store data on-chain, you must deposit lamports proportional to the data size.
 
 ```text
 Rent formula:
-  minimum_balance = (data_size + 128) * lamports_per_byte_year * 2
+  minimum_balance = (data_size + 128) * lamports_per_byte
 
-Example:
-  165-byte account (token account) ≈ 0.00203 SOL
-  10 KB account ≈ 0.07 SOL
+Example (mainnet, December 2026, 5,080 lamports per byte):
+  165-byte account (token account) ≈ 0.00149 SOL
+  10 KB account ≈ 0.05 SOL
 ```
 
-The "2 years" is a deposit. You get it back when you close the account.
+The balance is a deposit. You get it back when you close the account.
+
+The per-byte rate is a network parameter. It was 6,960 lamports until September 2026, which made a token account cost 0.00203928 SOL. [SIMD-0437](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0437-incremental-rent-reduction.md) is lowering it in steps toward 696, so ask the network for the current value.
 
 ```bash
 # Check rent for a given size
 solana rent 165
-# Output: Rent-exempt minimum: 0.00203928 SOL
+# Output: Rent-exempt minimum: 0.00148844 SOL
 ```
 
 ## Part 2: Account types
@@ -143,14 +146,14 @@ Programs (smart contracts) are executable accounts.
 │  Program Account                                            │
 ├─────────────────────────────────────────────────────────────┤
 │  address:     TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
-│  lamports:    1_141_440 (rent exempt)                       │
-│  data:        [ELF bytecode...]                             │
-│  owner:       BPFLoader2111111111111111111111111111111111   │
+│  lamports:    240_230_698                                   │
+│  data:        [address of program data account]  ← 36 bytes │
+│  owner:       BPFLoaderUpgradeab1e11111111111111111111111   │
 │  executable:  true  ← This makes it a program               │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-Programs are owned by a **Loader** program (BPFLoader). The loader verifies and executes the bytecode.
+Programs are owned by a **Loader** program (BPFLoader). The loader verifies and executes the bytecode. With the upgradeable loader, which the Token Program uses, the program account holds only a pointer to a separate program data account, and the ELF bytecode lives there.
 
 ### 3. Data accounts
 
@@ -161,17 +164,17 @@ Programs store their state in separate data accounts.
 │  Token Account (holds your USDC balance)                    │
 ├─────────────────────────────────────────────────────────────┤
 │  address:     9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM  │
-│  lamports:    2_039_280 (rent exempt)                       │
+│  lamports:    1_488_440 (rent exempt)                       │
 │  data:        [mint, owner, amount, ...]  ← 165 bytes       │
 │  owner:       TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
 │  executable:  false                                         │
 └─────────────────────────────────────────────────────────────┘
 
 Token Account Data Layout:
-┌──────────┬────────┬──────────┬───────┬─────────────────────┐
-│  mint    │ owner  │ amount   │ state │ ... (other fields)  │
-│ 32 bytes │32 bytes│  8 bytes │1 byte │                     │
-└──────────┴────────┴──────────┴───────┴─────────────────────┘
+┌──────────┬──────────┬─────────┬──────────┬────────┬─────────────────┐
+│  mint    │  owner   │ amount  │ delegate │ state  │ ... (3 more)    │
+│ 32 bytes │ 32 bytes │ 8 bytes │ 36 bytes │ 1 byte │ 56 bytes        │
+└──────────┴──────────┴─────────┴──────────┴────────┴─────────────────┘
 ```
 
 ### 4. Mint accounts
@@ -183,14 +186,14 @@ A Mint is a token type (like USDC or a memecoin).
 │  Mint Account (USDC)                                        │
 ├─────────────────────────────────────────────────────────────┤
 │  address:     EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v  │
-│  data:        [supply, decimals, mint_authority, ...]       │
+│  data:        [mint_authority, supply, decimals, ...]       │
 │  owner:       TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
 └─────────────────────────────────────────────────────────────┘
 
 Mint Data:
-  supply:          1,000,000,000 USDC total
-  decimals:        6 (1 USDC = 1,000,000 units)
   mint_authority:  Who can create more
+  supply:          About 8.3 billion USDC (December 2026)
+  decimals:        6 (1 USDC = 1,000,000 units)
   freeze_authority: Who can freeze accounts
 ```
 
@@ -219,9 +222,9 @@ Statelessness is what makes parallel execution possible. The Solana runtime (cal
 
 Transactions that touch different accounts can't conflict. If they touch the same account, they're serialized (e.g., Alice → Bob then Bob → Carol must wait because they share the Bob account).
 
-### Built-in programs
+### Common programs
 
-Solana ships with several programs:
+A few programs show up in almost every transaction:
 
 | Program          | Address        | Purpose                        |
 | ---------------- | -------------- | ------------------------------ |
@@ -271,7 +274,8 @@ is_writable: Will this instruction modify this account?
 │     Account      │ is_signer │ is_writable │
 ├──────────────────┼───────────┼─────────────┤
 │ Fee payer        │    Yes    │     Yes     │
-│ Token sender     │    Yes    │     Yes     │
+│ Sender's tokens  │    No     │     Yes     │
+│ Token owner      │    Yes    │     No      │
 │ Token receiver   │    No     │     Yes     │
 │ Token program    │    No     │     No      │
 │ Mint (read only) │    No     │     No      │
@@ -296,7 +300,7 @@ A **transaction** bundles one or more instructions into an atomic unit.
 │    ├── header:                                              │
 │    │     num_required_signatures: 2                         │
 │    │     num_readonly_signed: 0                             │
-│    │     num_readonly_unsigned: 3                           │
+│    │     num_readonly_unsigned: 2                           │
 │    │                                                        │
 │    ├── account_keys: [                                      │
 │    │     Alice,        // index 0, signer, writable         │
@@ -322,7 +326,7 @@ A **transaction** bundles one or more instructions into an atomic unit.
 
 ### Size, signers, blockhash and atomicity
 
-A transaction is limited to 1232 bytes, because it must fit in a single UDP packet. That caps the number of accounts (~35 unique accounts max), the number of instructions, and the data size.
+A legacy or v0 transaction is limited to 1232 bytes, so that it fits in a single network packet (the 1280-byte IPv6 minimum MTU minus 48 bytes of headers). That caps the number of accounts (~35 unique accounts in a legacy transaction), the number of instructions, and the data size. Since September 2026 the opt-in [v1 transaction format](https://solana.com/upgrades/larger-transaction-sizes) raises the limit to 4096 bytes.
 
 Unlike Ethereum (1 signer), Solana transactions can have multiple signers:
 
@@ -331,7 +335,7 @@ Transaction: "Alice and Bob both approve this trade"
   signatures: [Alice's signature, Bob's signature]
 ```
 
-Every transaction includes a recent blockhash as a timestamp. It prevents replay attacks (the same tx can't be submitted twice), and it makes transactions expire (they're valid for ~60 seconds / 150 blocks).
+Every transaction includes a recent blockhash as a timestamp. It prevents replay attacks (the same tx can't be submitted twice), and it makes transactions expire (they're valid for 150 blocks, about 30 seconds now that slots take 200ms).
 
 ```text
 blockhash: "5eykt4UsFv8P8NJdTR..."  // From recent block
@@ -361,7 +365,7 @@ Example (1 signer, no priority):
   Fee = 1 × 5000 = 5000 lamports = 0.000005 SOL
 ```
 
-Half the fee is burned and half goes to the validator.
+Half of the base fee is burned and half goes to the validator that produced the block. The priority fee goes entirely to the validator ([SIMD-0096](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0096-reward-collected-priority-fee-in-entirety.md)).
 
 ## Part 6: Program Derived Addresses (PDAs)
 
@@ -444,9 +448,9 @@ The runtime verifies:
 
 ### The Token Program
 
-All SPL tokens (USDC, BONK, etc.) use the same **Token Program**. It's like ERC-20, but as a shared program.
+Most SPL tokens (USDC, BONK, etc.) use the same **Token Program**. It's like ERC-20, but as a shared program. Newer tokens can use Token-2022, a second program with the same core design plus extensions.
 
-### Three account types
+### Two account types
 
 ![Token account types](static/token-accounts.svg)
 *The Token Program owns one mint account for USDC and a separate token account for each holder's balance.*
@@ -550,14 +554,18 @@ Solana has three commitment levels:
 
 | Level | Meaning | Time |
 | --- | --- | --- |
-| `processed` | Included in a block by the leader. Could be reverted. | ~400ms |
-| `confirmed` | 2/3 of validators voted for this block. Very unlikely to revert. | ~5s |
-| `finalized` | 31+ blocks built on top. Never reverted in Solana's history. | ~12s |
+| `processed` | The RPC node has seen the transaction in its most recent block. The block can still be skipped. | a few hundred ms |
+| `confirmed` | The same state as `finalized`. Kept so existing code keeps working. | under 1s |
+| `finalized` | Validators holding at least 80% of stake (in one round) or 60% (in two rounds) have certified the block. Can't be reverted. | under 1s |
+
+These timings are from after October 2026, when [Alpenglow](https://solana.com/upgrades/alpenglow) replaced the TowerBFT consensus on mainnet. A block is now final roughly 150ms after it is produced. Under TowerBFT, `confirmed` meant a supermajority of stake had voted for the block, about one slot later, and `finalized` took about 12.8 seconds. No confirmed block ever failed to finalize.
 
 ### Timeline
 
+The diagram shows the older TowerBFT timings.
+
 ![Transaction lifecycle timeline](static/tx-lifecycle.svg)
-*A transaction is processed after about one slot, confirmed about one slot later and finalized after about 12.8 seconds.*
+*Under TowerBFT a transaction was processed after about one slot, confirmed about one slot later and finalized after about 12.8 seconds.*
 
 ### What if it fails?
 
@@ -582,7 +590,7 @@ Bob's USDC ATA:   derive(Bob, USDC)   = 7yNq2vRt...
 ### The transaction
 
 ```javascript
-// Using @solana/web3.js
+// Using @solana/web3.js and @solana/spl-token
 const transaction = new Transaction().add(
   createTransferInstruction(
     aliceUsdcAta, // source (Alice's USDC account)
@@ -616,21 +624,20 @@ await connection.confirmTransaction(signature, "confirmed");
 │                                                             │
 │  01                        // 1 signer required             │
 │  00                        // 0 read-only signers           │
-│  02                        // 2 read-only non-signers       │
+│  01                        // 1 read-only non-signer        │
 │                                                             │
-│  05                        // 5 accounts                    │
+│  04                        // 4 accounts                    │
 │  [32 bytes: Alice wallet]  // index 0, signer, writable     │
 │  [32 bytes: Alice ATA]     // index 1, writable             │
 │  [32 bytes: Bob ATA]       // index 2, writable             │
 │  [32 bytes: Token Program] // index 3, read-only            │
-│  [32 bytes: USDC Mint]     // index 4, read-only            │
 │                                                             │
 │  [32 bytes: recent blockhash]                               │
 │                                                             │
 │  01                        // 1 instruction                 │
 │  03                        // program index (Token Program) │
-│  04                        // 4 accounts in instruction     │
-│  01 02 00 04               // account indices               │
+│  03                        // 3 accounts in instruction     │
+│  01 02 00                  // account indices               │
 │  09                        // data length                   │
 │  03                        // instruction type (Transfer)   │
 │  [8 bytes: 100_000_000]    // amount                        │

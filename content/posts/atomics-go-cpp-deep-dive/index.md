@@ -1,6 +1,7 @@
 ---
 title: "Atomics in Go and C++: How They Actually Work"
 date: 2026-01-21
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into atomic operations: how they work at the hardware level, why they're faster than mutexes, memory ordering, and when to use them."
 tags: ["go", "c++", "concurrency", "performance"]
@@ -8,7 +9,7 @@ tags: ["go", "c++", "concurrency", "performance"]
 
 You have a counter that multiple goroutines increment, so you reach for a mutex. For a single integer, that's like hiring a security guard to protect a light switch.
 
-Atomic operations exist for exactly this case. They're faster and simpler than a mutex, and they're built directly into the CPU. Most developers don't understand _how_ they work, though, which leads to subtle bugs and missed optimizations.
+Atomic operations exist for exactly this case. They're simpler than a mutex, they hold up better under contention, and they're built directly into the CPU. Most developers don't understand _how_ they work, though, which leads to subtle bugs and missed optimizations.
 
 ## What makes an operation "atomic"?
 
@@ -55,7 +56,8 @@ ADD  EAX, 1            ; 2. Add 1
 MOV  [counter], EAX    ; 3. Write back
 
 ; Atomic increment (ONE operation, indivisible)
-LOCK XADD [counter], 1  ; Read + Add + Write in a single instruction
+MOV  EAX, 1
+LOCK XADD [counter], EAX  ; Read + Add + Write in a single instruction
 ```
 
 `LOCK` works through the cache coherence protocol (MESI).
@@ -77,7 +79,7 @@ The main x86 atomic instructions:
 | -------------- | ---------------------------------------------------------------- | ---------------------------- |
 | `LOCK XADD`    | Read old value, add, write new, all at once                      | `atomic.AddInt64`            |
 | `LOCK CMPXCHG` | If value == expected, replace it; otherwise return current value | `atomic.CompareAndSwapInt64` |
-| `LOCK INC`     | Increment by 1                                                   | `atomic.AddInt64(&x, 1)`     |
+| `LOCK INC`     | Increment by 1                                                   | None. Go emits `LOCK XADD` for `atomic.AddInt64(&x, 1)` too |
 | `LOCK XCHG`    | Swap value, return old                                           | `atomic.SwapInt64`           |
 
 Here's how the full process looks when two cores try to atomically increment the same counter:
@@ -89,7 +91,7 @@ Core 0 gets exclusive ownership first. Core 1's request is queued until Core 0 f
 
 ### ARM: load-link / store-conditional (LL/SC)
 
-ARM (including Apple M-series) takes a different approach. Instead of locking a cache line, it uses an optimistic strategy: try the operation, and detect whether someone else interfered.
+ARM's original approach is different. Instead of locking a cache line, it uses an optimistic strategy: try the operation, and detect whether someone else interfered.
 
 ```nasm
 retry:
@@ -123,7 +125,9 @@ x86 LOCK is guaranteed to succeed on the first try, but it blocks other cores fr
 
 ARM LL/SC never blocks other cores, but under high contention `STXR` fails repeatedly and cores waste time retrying. In the worst case this is called livelock.
 
-In practice, the two perform similarly; hardware engineers have optimized each for decades. As a programmer you get the same thing from both: a multi-step read-modify-write that behaves as a single atomic operation. The language and compiler choose the right instruction.
+Newer ARM chips have both. ARMv8.1 added single-instruction atomics (the LSE extension): `LDADD` for add, `CAS` for compare-and-swap, `SWP` for swap. Apple M-series chips support them. On my M4 Pro, Go's `atomic.AddInt64` runs `LDADDAL` and Apple clang compiles `fetch_add` to `ldadd`. The Go runtime keeps the `LDAXR`/`STLXR` loop only as a fallback for CPUs without LSE. You can see both paths in [atomic_arm64.s](https://github.com/golang/go/blob/go1.25.1/src/internal/runtime/atomic/atomic_arm64.s).
+
+As a programmer you get the same thing from all of them: a multi-step read-modify-write that behaves as a single atomic operation. The language and compiler choose the right instruction.
 
 ## Go's sync/atomic package
 
@@ -201,7 +205,7 @@ This works well for configuration that's read frequently but updated rarely.
 
 ### Go 1.19+: typed atomics
 
-Go 1.19 introduced generic atomic types:
+Go 1.19 introduced typed atomics. `atomic.Pointer[T]` is generic, the rest are plain structs:
 
 ```go
 var counter atomic.Int64
@@ -276,13 +280,13 @@ bool success = x.compare_exchange_strong(expected, 1);
 // If x!=expected, set expected=x and return false
 ```
 
-## Why are atomics faster than mutexes?
+## How much faster are atomics than mutexes?
 
-A benchmark shows the gap:
+It depends on contention. This benchmark measures both cases:
 
 ```go
-// atomic_vs_mutex_bench.go
-package main
+// atomic_vs_mutex_bench_test.go
+package atomics
 
 import (
     "sync"
@@ -296,60 +300,81 @@ var (
     mu            sync.Mutex
 )
 
-func BenchmarkAtomicIncrement(b *testing.B) {
+// One goroutine, no contention
+func BenchmarkAtomicAdd_Single(b *testing.B) {
     for i := 0; i < b.N; i++ {
         atomic.AddInt64(&atomicCounter, 1)
     }
 }
 
-func BenchmarkMutexIncrement(b *testing.B) {
+func BenchmarkMutex_Single(b *testing.B) {
     for i := 0; i < b.N; i++ {
         mu.Lock()
         mutexCounter++
         mu.Unlock()
     }
 }
+
+// GOMAXPROCS goroutines fighting over one counter
+func BenchmarkAtomicAdd_Parallel(b *testing.B) {
+    b.RunParallel(func(pb *testing.PB) {
+        for pb.Next() {
+            atomic.AddInt64(&atomicCounter, 1)
+        }
+    })
+}
+
+func BenchmarkMutex_Parallel(b *testing.B) {
+    b.RunParallel(func(pb *testing.PB) {
+        for pb.Next() {
+            mu.Lock()
+            mutexCounter++
+            mu.Unlock()
+        }
+    })
+}
 ```
 
-Run with `go test -bench=. -benchmem`:
+Run with `go test -bench=. -benchmem` (Apple M4 Pro, 14 cores, Go 1.25.1):
 
 ```text
-BenchmarkAtomicIncrement-8    1000000000    0.5 ns/op    0 B/op    0 allocs/op
-BenchmarkMutexIncrement-8      100000000   12.3 ns/op    0 B/op    0 allocs/op
+BenchmarkAtomicAdd_Single-14      725538948     1.70 ns/op    0 B/op    0 allocs/op
+BenchmarkMutex_Single-14          628034683     1.92 ns/op    0 B/op    0 allocs/op
+BenchmarkAtomicAdd_Parallel-14     24569772    47.51 ns/op    0 B/op    0 allocs/op
+BenchmarkMutex_Parallel-14         12253572    90.79 ns/op    0 B/op    0 allocs/op
 ```
 
-Atomics are ~25x faster for a single increment.
+With one goroutine the two cost about the same. With 14 goroutines on one counter, the atomic is about 2x faster. Both get much slower under contention, because the cache line bounces between cores either way.
 
 ### Mutex overhead
 
-A mutex does much more than an atomic:
+An uncontended mutex is cheap. In Go, the fast path of `Lock` is a single CAS and the fast path of `Unlock` is a single atomic add. That's why the single-goroutine numbers are so close.
+
+The cost shows up when the lock is already taken:
 
 ```text
 Mutex Lock:
-1. Check if lock is free (atomic read)
-2. If free, try to acquire (atomic CAS)
-3. If CAS fails, spin briefly
-4. If still contended, make syscall to kernel
-5. Kernel puts thread to sleep
-6. Kernel wakes thread when lock available
-7. Context switch back to user space
+1. Try to acquire (atomic CAS)
+2. If CAS fails, spin briefly
+3. If still contended, park the goroutine (Go) or sleep in the kernel (C++)
+4. Wait to be woken when the lock is available
+5. Get scheduled again
 
 Mutex Unlock:
-1. Release lock (atomic store)
+1. Release lock (atomic add or store)
 2. Check if waiters exist
-3. If waiters, make syscall to wake one
-4. Context switch
+3. If waiters, wake one
 ```
 
 An atomic operation:
 
 ```text
 Atomic Add:
-1. Execute LOCK XADD instruction
+1. Execute LOCK XADD (x86) or LDADD (ARM)
 Done.
 ```
 
-That's one CPU instruction against potentially thousands of instructions plus syscalls.
+A contended atomic still waits for the cache line, but it never parks, sleeps or gets rescheduled.
 
 ### C++ benchmark
 
@@ -417,20 +442,20 @@ int main() {
 }
 ```
 
-Typical output (4 cores):
+Output on the same M4 Pro (Apple clang 21, macOS):
 
 ```text
-Atomic:  287 ms
-Mutex:   4823 ms
+Atomic:  951 ms
+Mutex:   1272 ms
 
 Atomic result: 100000000
 Mutex result:  100000000
 ```
 
-That's ~17x faster with atomics.
+That's about 1.3x faster with atomics. The gap depends a lot on the platform's mutex and on how many threads fight over the lock, so measure on the system you care about.
 
 ![Atomic versus mutex increment cost in Go and C++](static/chart-atomic-vs-mutex.svg)
-*Both benchmarks from this section. The Go one is uncontended, the C++ one has four threads fighting over one counter.*
+*The three measurements from this section. Uncontended, the two cost about the same, and the gap opens once goroutines or threads fight over the counter.*
 
 ## Memory ordering: the hard part
 
@@ -442,21 +467,23 @@ int data = 0;
 
 // Thread 1
 data = 42;
-ready.store(true);
+ready.store(true, std::memory_order_relaxed);
 
 // Thread 2
-while (!ready.load()) { /* spin */ }
+while (!ready.load(std::memory_order_relaxed)) { /* spin */ }
 std::cout << data;  // Always 42?
 ```
 
-You'd expect Thread 2 to print 42. But without proper memory ordering, it might print 0.
+You'd expect Thread 2 to print 42. But with `relaxed` ordering, it might print 0.
 
 CPUs and compilers reorder operations for performance, so Thread 1 might execute:
 
 ```cpp
-ready.store(true);  // Reordered before data=42!
+ready.store(true, std::memory_order_relaxed);  // Reordered before data=42!
 data = 42;
 ```
+
+With plain `ready.store(true)` and `ready.load()` this can't happen. The default ordering is `seq_cst`, and the code always prints 42.
 
 ### Memory order options (C++)
 
@@ -470,7 +497,7 @@ std::memory_order_acq_rel   // Both acquire and release
 std::memory_order_seq_cst   // Full sequential consistency (default)
 ```
 
-The safe version:
+The cheapest safe version:
 
 ```cpp
 // Thread 1
@@ -523,7 +550,7 @@ func incrementWithCAS(counter *int64) {
 }
 ```
 
-This is exactly what `atomic.AddInt64` does internally.
+It gives the same result as `atomic.AddInt64`, but that's not how `AddInt64` is implemented. On x86 it's a single `LOCK XADD`, and on ARM with LSE it's a single `LDADDAL`. Neither one loops.
 
 ### Example: lock-free stack (Go)
 

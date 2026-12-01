@@ -1,12 +1,13 @@
 ---
 title: "Go 1.26: Everything That Ships in February 2026"
 date: 2026-02-01
+lastmod: 2026-12-01
 draft: false
 description: "Green Tea GC is now default, cgo is 30% faster, new(expr) works, SIMD lands as an experiment, and 20+ go fix modernizers can rewrite your code. The full breakdown."
 tags: ["go"]
 ---
 
-Go 1.26 is a major runtime and tooling release. Green Tea GC is now the default, cgo overhead dropped around 30%, small-object allocation got specialized routines, and `go fix` now includes many modernizers.
+Go 1.26 is a major runtime and tooling release. Green Tea GC is now the default, cgo overhead dropped around 30%, `io.ReadAll` got about twice as fast, and `go fix` now includes over 20 modernizers.
 
 ## Green Tea GC is now the default
 
@@ -20,7 +21,7 @@ In practice:
 - Additional ~10% improvement on CPUs with AVX-512 (Intel Ice Lake+, AMD Zen 4+), thanks to vectorized scanning
 - Programs that spend 10% of time in GC can expect 1-4% total CPU savings
 
-To opt out (this escape hatch disappears in Go 1.27):
+To opt out (the release notes say this setting is expected to be removed in Go 1.27):
 
 ```bash
 GOEXPERIMENT=nogreenteagc go build ./...
@@ -30,19 +31,21 @@ If your service has significant GC pressure, this is the single biggest performa
 
 ## Faster cgo: 30% less overhead
 
-The runtime eliminated the `_Psyscall` processor state, which was an intermediate state that goroutines transitioned through during cgo calls. Removing it cuts the baseline overhead of every cgo call by about 30%.
+The runtime eliminated `_Psyscall`, a state that a P (a scheduler processor) was switched into for the duration of a syscall or cgo call. The release notes say the baseline overhead of a cgo call dropped by about 30%.
+
+I measured a call to a trivial C function (`int add(int, int)`) on an Apple M4 Pro with Go 1.25.1 and Go 1.26.5:
 
 ```text
-BenchmarkCgoCall-8    28.55ns → 19.02ns    (-33%)
+BenchmarkCgoCall-14    23.6ns → 15.4ns    (-35%)
 ```
 
 If you call into C libraries heavily (FFI-heavy crypto, database drivers, media processing), this adds up. If you don't use cgo, you won't notice.
 
-## Faster small object allocation
+## Size-specialized allocation (opt-in)
 
-Go now generates calls to size-specialized memory allocation routines for objects between 1 and 512 bytes. Instead of routing every allocation through a single universal `mallocgc`, the runtime picks a specialized function tuned for the object's size class.
+Go 1.26 includes size-specialized memory allocation routines for small objects (up to 512 bytes), but they are off by default. You enable them with `GOEXPERIMENT=sizespecializedmalloc`. With the experiment on, the compiler calls a function tuned for the object's size class instead of routing every allocation through a single universal `mallocgc`.
 
-Allocation of small objects gets up to 30% faster. The Go team estimates ~1% total improvement for real programs with heavy allocation rates, which isn't dramatic, but it's free.
+The feature became the default in Go 1.27. The [Go 1.27 release notes](https://go.dev/doc/go1.27) say it cuts the cost of some small allocations by up to 30%, with an expected ~1% overall improvement in allocation-heavy programs.
 
 ## `new(expr)`: pointers to values
 
@@ -115,11 +118,13 @@ Unlike `go vet`, which looks for bugs, these fixes only modernize code, so they'
 
 ## `io.ReadAll`: 2x faster
 
-`io.ReadAll` now uses exponentially sized intermediate buffers instead of growing linearly. For typical payloads that makes it ~2x faster with ~50% less memory.
+`io.ReadAll` now reads into a series of exponentially growing chunks and copies them once into a right-sized slice, instead of repeatedly growing a single slice with `append`. The release notes say it is often about 2x faster and typically allocates around half as much memory.
+
+Reading 64 KiB from a plain `io.Reader`, measured on an Apple M4 Pro with Go 1.25.1 and Go 1.26.5:
 
 ```text
-ReadAll/65536-8    12,500ns → 6,250ns    (-50%)
-allocs:            4,096B → 2,048B       (-50%)
+ReadAll/65536-14    25,000ns → 12,400ns       (-50%)
+memory:             284,993B/op → 138,176B/op  (-52%)
 ```
 
 Nearly every Go program reads HTTP response bodies, file contents, or subprocess output, so this helps everywhere with zero code changes.
@@ -137,7 +142,7 @@ if archsimd.X86.AVX512() {
     va := archsimd.LoadFloat32x16Slice(a[i : i+16])
     vb := archsimd.LoadFloat32x16Slice(b[i : i+16])
     vSum := va.Add(vb)
-    vSum.StoreFloat32x16Slice(result[i : i+16])
+    vSum.StoreSlice(result[i : i+16])
 }
 ```
 
@@ -209,7 +214,7 @@ For deterministic testing, use the new `testing/cryptotest.SetGlobalRandom(t, se
 
 ## Everything else
 
-- Unformatted `fmt.Errorf` calls (`fmt.Errorf("failed")`) now match `errors.New` performance. That's ~92% faster for the common case.
+- Unformatted `fmt.Errorf` calls (`fmt.Errorf("failed")`) now allocate as little as `errors.New`: one allocation instead of two. On an Apple M4 Pro the call went from 29.9 ns in Go 1.25.1 to 12.2 ns in Go 1.26.5, against 9.9 ns for `errors.New`.
 - On 64-bit platforms, the runtime randomizes the heap base address at startup. This is security hardening against address prediction attacks in cgo programs.
 - `os.Process.WithHandle` gives access to the underlying process handle (pidfd on Linux 5.4+, handle on Windows) for reliable process management.
 - With `signal.NotifyContext`, the signal that triggered cancellation is now available via `context.Cause(ctx)`.

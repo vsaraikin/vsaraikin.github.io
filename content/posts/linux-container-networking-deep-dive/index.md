@@ -1,6 +1,7 @@
 ---
 title: "Linux Container Networking: From iptables to eBPF"
 date: 2025-11-12
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into container networking: iptables, VXLAN overlays, Calico, Cilium, and eBPF. How packets actually flow in Kubernetes."
 tags: ["linux", "networking", "kubernetes"]
@@ -46,7 +47,7 @@ I'll go bottom-up.
 
 Every packet that enters or leaves a Linux machine passes through Netfilter, a framework of hooks inside the kernel's networking stack.
 
-iptables is the userspace tool for configuring Netfilter rules. It's been the backbone of Linux firewalls since 1998.
+iptables is the userspace tool for configuring Netfilter rules. The netfilter project started in the late 1990s, and iptables has shipped with the kernel since Linux 2.4 in 2001.
 
 ![Netfilter Packet Flow](static/netfilter-packet-flow.svg)
 *After PREROUTING the routing decision sends a packet to INPUT or FORWARD, and everything that leaves goes through POSTROUTING.*
@@ -102,13 +103,7 @@ When you create a Kubernetes Service, kube-proxy creates iptables rules:
 -A KUBE-SEP-BBBB -p tcp -j DNAT --to-destination 10.244.2.8:80
 ```
 
-The problem is that with thousands of services you get tens of thousands of iptables rules. Each packet has to traverse them sequentially, so lookup time is O(n) and iptables stops scaling:
-
-```text
-Services:    100    1,000    10,000
-Rules:     1,500   15,000   150,000
-Latency:    ~1ms    ~5ms     ~20ms
-```
+The problem is that with thousands of services you get tens of thousands of iptables rules. The first packet of every new connection has to be checked against the service rules in order, so the lookup is O(n) in the number of services. The Kubernetes project describes this in its [nftables kube-proxy post](https://kubernetes.io/blog/2025/02/28/nftables-kube-proxy/): as the number of services grows, both the average and the worst-case latency of that first packet grow with it. Updating the rules also gets slow, because kube-proxy has to rewrite a ruleset with tens of thousands of entries.
 
 ## Part 2: Overlay networks and VXLAN
 
@@ -141,7 +136,7 @@ There are two ways to fix that:
 
 ### VXLAN: Virtual Extensible LAN
 
-VXLAN wraps Layer 2 frames inside Layer 3 UDP packets:
+VXLAN wraps Layer 2 frames inside UDP packets that are routed over the Layer 3 network:
 
 ```text
 Original Packet (from pod):
@@ -207,11 +202,15 @@ If your MTU is 1500, inner packets must be ≤1450 bytes to avoid fragmentation.
 
 ```bash
 # Create VXLAN interface
+#   id 42            VNI
+#   dstport 4789     standard VXLAN port
+#   local 10.0.0.1   this host's IP
+#   group 239.1.1.1  multicast group for discovery
 ip link add vxlan0 type vxlan \
-    id 42 \                    # VNI
-    dstport 4789 \             # Standard VXLAN port
-    local 10.0.0.1 \           # This host's IP
-    group 239.1.1.1 \          # Multicast group for discovery
+    id 42 \
+    dstport 4789 \
+    local 10.0.0.1 \
+    group 239.1.1.1 \
     dev eth0
 
 ip link set vxlan0 up
@@ -281,8 +280,8 @@ Packet arrives
       │
       ▼
 ┌─────────────┐
-│    XDP      │ ← Earliest possible hook, before memory allocation
-│  (eXpress   │   Can DROP, PASS, TX (redirect), or ABORTED
+│    XDP      │ ← Earliest possible hook, before SKB allocation
+│  (eXpress   │   Can DROP, PASS, TX, REDIRECT, or ABORTED
 │ Data Path)  │   Runs at driver level, ~10M packets/sec possible
 └──────┬──────┘
        │
@@ -310,14 +309,16 @@ Packet arrives
 
 ### XDP: maximum performance
 
-XDP (eXpress Data Path) runs before the kernel allocates memory for the packet, which makes it the fastest possible hook.
+In native mode, XDP (eXpress Data Path) runs inside the network driver, before the kernel allocates an SKB for the packet. That makes it the fastest hook available in software.
 
 ```c
 // Simple XDP program: drop all UDP traffic
 #include <linux/bpf.h>
 #include <linux/if_ether.h>
 #include <linux/ip.h>
-#include <linux/udp.h>
+#include <linux/in.h>
+#include <bpf/bpf_helpers.h>
+#include <bpf/bpf_endian.h>
 
 SEC("xdp")
 int xdp_drop_udp(struct xdp_md *ctx) {
@@ -330,7 +331,7 @@ int xdp_drop_udp(struct xdp_md *ctx) {
         return XDP_PASS;
 
     // Only handle IPv4
-    if (eth->h_proto != htons(ETH_P_IP))
+    if (eth->h_proto != bpf_htons(ETH_P_IP))
         return XDP_PASS;
 
     // Parse IP header
@@ -354,9 +355,11 @@ Load it:
 # Compile
 clang -O2 -target bpf -c xdp_drop_udp.c -o xdp_drop_udp.o
 
-# Load onto interface
-ip link set dev eth0 xdpgeneric obj xdp_drop_udp.o sec xdp
+# Load onto interface (native mode if the driver supports it)
+ip link set dev eth0 xdp obj xdp_drop_udp.o sec xdp
 ```
+
+If the driver has no native XDP support, `xdpgeneric` in place of `xdp` forces generic mode. Generic XDP runs later in the stack, after the SKB is allocated, so it works everywhere but loses most of the speed advantage.
 
 ### eBPF maps: state between calls
 
@@ -399,16 +402,9 @@ Map types include:
 
 ### eBPF vs iptables performance
 
-iptables does O(n) rule traversal, a linear scan through all the rules. eBPF does O(1) map lookups: a hash table lookup costs the same regardless of rule count.
+iptables does O(n) rule traversal, a linear scan through the service rules. eBPF does O(1) map lookups: a hash table lookup costs about the same regardless of how many services there are.
 
-```text
-                   iptables         eBPF
-Rules/Policies     10,000           10,000
-Lookup time        ~20ms            ~0.1ms
-CPU per packet     High             Low
-```
-
-One practitioner reported a 33% P99 latency reduction after moving from an iptables-based CNI to eBPF.
+How much that matters depends on cluster size. In one published test, [Azure reported](https://azure.microsoft.com/en-us/blog/azure-cni-with-cilium-most-scalable-and-performant-container-networking-in-the-cloud/) about 30% lower service routing latency for Azure CNI powered by Cilium than for a kube-proxy cluster at 16,000 pods.
 
 ## Part 4: Calico and BGP-based networking
 
@@ -455,9 +451,11 @@ Each node runs BIRD, a BGP daemon that:
 ```bash
 # Routes on Host A
 $ ip route
-10.244.1.0/24 dev cali0 proto bird
+10.244.1.5 dev cali12ab34cd56e scope link       # ← Local pod, one route per pod
 10.244.2.0/24 via 10.0.0.2 dev eth0 proto bird  # ← Learned from Host B
 ```
+
+The /24 per node keeps the example simple. By default Calico's IPAM hands out /26 blocks (64 addresses), and a node can hold several of them.
 
 ### Calico architecture
 
@@ -527,7 +525,7 @@ Calico supports multiple data planes:
 | Data Plane             | Pros                        | Cons                    |
 | ---------------------- | --------------------------- | ----------------------- |
 | **iptables** (default) | Mature, widely understood   | O(n) scaling            |
-| **eBPF**               | O(1) lookups, lower latency | Linux 5.3+, less mature |
+| **eBPF**               | O(1) lookups, lower latency | Linux 5.10+, less mature |
 | **Windows HNS**        | Windows support             | Windows only            |
 | **VPP**                | Very high performance       | Complex                 |
 
@@ -666,8 +664,8 @@ hubble observe --pod frontend-xxx
 # Filter by verdict
 hubble observe --verdict DROPPED
 
-# Export to Prometheus/Grafana
-hubble metrics
+# Metrics for Prometheus/Grafana are enabled in the Helm chart
+# (hubble.metrics.enabled)
 ```
 
 ```text
@@ -700,12 +698,13 @@ Cilium Service Mesh:
 │  └───────────┘                  │     │
 └─────────────────────────────────┘     │
                                         │
-                        eBPF handles L7 │
-                        in kernel       │
+                   eBPF handles L3/L4   │
+                   in kernel, one Envoy │
+                   per node handles L7  │
                                         ▼
 ```
 
-You don't need a sidecar. L7 features (mTLS, retries, timeouts) are implemented in eBPF.
+You don't need a sidecar in every pod. eBPF handles L3/L4 in the kernel. HTTP and gRPC traffic that needs L7 handling is redirected to an Envoy proxy that Cilium runs once per node.
 
 ## Part 6: Comparison and when to use what
 
@@ -717,29 +716,15 @@ You don't need a sidecar. L7 features (mTLS, retries, timeouts) are implemented 
 | L3/L4 Policy   | Yes      | Yes               | Yes           | Yes       |
 | L7 Policy      | No       | Limited           | Limited       | Yes       |
 | Observability  | tcpdump  | Basic             | Better        | Hubble    |
-| Windows        | Yes      | Yes               | No            | No        |
-| Kernel version | Any      | Any               | 5.3+          | 4.19+     |
+| Windows        | No       | Yes               | No            | No        |
+| Kernel version | Any      | Any               | 5.10+         | 5.10+     |
 | Learning curve | High     | Moderate          | Moderate      | Higher    |
 
 ### Performance comparison
 
-Benchmarks from Cilium's CNI performance tests:
+Cilium publishes its own [CNI performance benchmark](https://docs.cilium.io/en/stable/operations/performance/benchmark/), run with netperf between pods on two bare-metal nodes with 100 Gbit/s NICs (Cilium 1.9.6, Calico 3.17.3, Linux 5.10). The results are charts of throughput, request/response rate and connection rate. Its main conclusion is that eBPF on a modern kernel gets close to the node-to-node baseline. It is a vendor benchmark, so read it as such.
 
-```text
-Throughput (TCP, single stream):
-─────────────────────────────────
-Cilium eBPF:    43.5 Gbps
-Calico eBPF:    40.2 Gbps
-Calico iptables: 38.1 Gbps
-
-Latency (P99, 1000 services):
-─────────────────────────────────
-Cilium:         0.8ms
-Calico eBPF:    0.9ms
-Calico iptables: 1.2ms
-```
-
-At small scale the differences are negligible. At 10,000+ services eBPF is clearly ahead.
+That benchmark doesn't vary the number of services. The service-count scaling problem from Part 1 is separate: at small scale the differences are negligible, and they grow with the number of services.
 
 ### When to choose each
 
@@ -769,7 +754,7 @@ Choose Cilium when:
 
 ### Migration path
 
-Most organizations follow this path:
+A common path looks like this:
 
 ```text
 iptables/kube-proxy
@@ -813,9 +798,9 @@ calicoctl get networkpolicies -A     # List policies
 calicoctl node status                # Check BGP status
 
 # Cilium
-cilium status                        # Cluster status
-cilium endpoint list                 # List endpoints
-cilium policy get                    # Get policies
+cilium status                        # Cluster status (cilium CLI)
+cilium-dbg endpoint list             # List endpoints (inside the agent pod)
+cilium-dbg policy get                # Get policies (inside the agent pod)
 hubble observe                       # Watch traffic flows
 ```
 

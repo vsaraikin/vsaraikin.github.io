@@ -1,6 +1,7 @@
 ---
 title: "Python 3.14: The Release That Actually Changes Things"
 date: 2025-10-07
+lastmod: 2026-12-01
 draft: false
 description: "T-strings, no GIL, subinterpreters, deferred annotations, a JIT compiler. Python 3.14 ships more fundamental changes than any release in years."
 tags: ["python"]
@@ -37,6 +38,10 @@ list(template)
 You write a processing function that decides what to do with each part:
 
 ```python
+def escape_sql(value):
+    # Toy escaping for the example: double any single quotes
+    return str(value).replace("'", "''")
+
 def sanitize_sql(template):
     parts = []
     for part in template:
@@ -48,10 +53,10 @@ def sanitize_sql(template):
     return ''.join(parts)
 
 query = sanitize_sql(t"SELECT * FROM users WHERE name = '{name}'")
-# Safe — name is escaped before concatenation
+# "SELECT * FROM users WHERE name = 'O''Malley'"
 ```
 
-This is the same idea as prepared statements, generalized to any string processing. HTML escaping, shell command sanitization, logging with structured data and lightweight DSLs all become possible without building a parser.
+The goal is the same as with prepared statements: the query text and the values stay apart until the function decides how to combine them. A real database library would go further and send the values as bound parameters instead of escaping them. The same pattern works for any string processing. HTML escaping, shell command sanitization, logging with structured data and lightweight DSLs all become possible without building a parser.
 
 The caller writes natural-looking string syntax, but the callee controls evaluation. That's a different contract from f-strings.
 
@@ -63,7 +68,7 @@ You can check whether a build has the GIL:
 
 ```bash
 # Build or install a free-threaded build
-python3.14t -c "import sys; print(sys.flags.gil_enabled)"
+python3.14t -c "import sys; print(sys._is_gil_enabled())"
 # False
 ```
 
@@ -71,7 +76,7 @@ Multiple threads can now execute Python bytecode simultaneously on different cor
 
 There are caveats:
 
-- Single-thread performance can be lower in free-threaded builds because the runtime does more synchronization.
+- Single-thread performance is lower in free-threaded builds because the runtime does more synchronization. The release notes put the penalty at roughly 5-10%, depending on the platform and C compiler.
 - C extensions must be updated. Extensions that assume the GIL protects shared state can break; check your dependency compatibility matrix.
 - It's opt-in. The default CPython build still has the GIL. You need a separate free-threaded build (`python3.14t`).
 
@@ -121,7 +126,7 @@ class Tree:
         ...
 ```
 
-Python evaluates annotations at class definition time, so `Tree` doesn't exist yet when the body runs. The workaround is to quote everything as strings.
+Before 3.14, Python evaluated annotations as soon as the function was defined, and at that point the class `Tree` doesn't exist yet. The workaround is to quote everything as strings.
 
 Python 3.14 (PEP 649) finally fixes this. Annotations are stored as functions and only evaluated when you ask for them:
 
@@ -145,7 +150,7 @@ get_annotations(func, format=Format.STRING)
 # {'x': 'UndefinedType'}  — safe, no NameError
 
 get_annotations(func, format=Format.FORWARDREF)
-# {'x': ForwardRef('UndefinedType')}  — lazy reference
+# {'x': ForwardRef('UndefinedType', owner=<function func at 0x...>)}  — lazy reference
 
 get_annotations(func, format=Format.VALUE)
 # NameError — only fails when you actually evaluate
@@ -157,7 +162,7 @@ With this change, Python's type system feels less like it was bolted on after th
 
 PEP 768 adds a standardized interface for attaching debuggers to running Python processes. Before this, tools like `pdb`, IDEs, and system debuggers relied on private CPython internals.
 
-Now you can attach to any running Python process by PID:
+Now you can attach to a running Python 3.14 process by PID, as long as you have the OS permissions to do so:
 
 ```bash
 python -m pdb -p 1234
@@ -182,9 +187,9 @@ Python's experimental JIT compiler (PEP 744) is now available in official binary
 PYTHON_JIT=1 python my_script.py
 ```
 
-More significant is the new tail-call interpreter, a redesign of the bytecode evaluation loop that improves branch prediction. On Clang 19+ with x86-64 or AArch64, this gives a 3-5% speedup across the pyperformance benchmark suite, with no code changes required.
+Separate from the JIT, there is a new tail-call interpreter. It implements each opcode as a small C function and uses tail calls between them instead of one large `switch` statement. It only works with Clang 19+ on x86-64 or AArch64, and it's opt-in at build time (`--with-tail-call-interp`), so a stock build may not have it. The release notes report a preliminary 3-5% geometric mean speedup on the pyperformance suite, measured against Python 3.14 built with Clang 19 without the new interpreter. Your Python code doesn't change.
 
-That won't make Python competitive with Go or Rust for raw compute, but 3-5% for free, compounding with each release, adds up.
+That won't make Python competitive with Go or Rust for raw compute, but a few percent from the interpreter alone is welcome.
 
 ## Smaller things that add up
 
@@ -197,6 +202,8 @@ except (TimeoutError, ConnectionError):
 # Now also valid
 except TimeoutError, ConnectionError:
 ```
+
+This only works without an `as` clause. `except TimeoutError, ConnectionError as e:` is still a syntax error, so you keep the parentheses when you bind the exception.
 
 Zstandard compression (PEP 784) arrives as `compression.zstd` in the standard library. It has a better ratio than gzip, it's faster than bzip2, and it also works with `tarfile` and `zipfile`.
 

@@ -1,6 +1,7 @@
 ---
 title: "FIX Protocol: The Language of Electronic Trading"
 date: 2026-01-07
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into the Financial Information eXchange protocol: message structure, session management, and a practical Go implementation connecting to Binance."
 tags: ["trading", "protocols", "golang", "binance"]
@@ -19,16 +20,16 @@ In 1992, traders at Fidelity Investments were communicating with Salomon Brother
 Robert Lamoureux and Chris Morstatt at Fidelity created FIX to replace those calls with machine-readable data.
 
 ```text
-1992: FIX 2.7 - Initial release (Fidelity + Salomon Brothers)
-1995: FIX 4.0 - First public version
-1998: FIX 4.2 - Most widely adopted version
+1992: Work starts (Fidelity + Salomon Brothers)
+1994: FIX 2.7 - First published version
+1996: FIX 4.0
+2000: FIX 4.2 - Most widely adopted version
 2001: FIX 4.3 - Added fixed income support
 2003: FIX 4.4 - Enhanced market data
 2006: FIX 5.0 - Split session/application layers
-2024: FIX still going strong
 ```
 
-Today, FIX is managed by FIX Trading Community, a non-profit with over 300 member firms. It's an open standard with no licensing fees and no vendor lock-in.
+Today, FIX is managed by FIX Trading Community, a non-profit with more than 270 member firms. It's an open standard with no licensing fees and no vendor lock-in.
 
 ## Why FIX matters
 
@@ -112,7 +113,7 @@ Field by field:
 | --- | -------- | ----- | ------------------------------ |
 | 10  | CheckSum | 092   | Simple checksum for validation |
 
-The checksum is calculated as: `sum of all bytes % 256`, formatted as 3 digits.
+The checksum is calculated as: `sum of all bytes before the CheckSum field % 256`, formatted as 3 digits. BodyLength counts the bytes after the BodyLength field up to and including the SOH before `10=`.
 
 ## Key message types
 
@@ -211,10 +212,10 @@ The initiator sends a Logon with its current sequence number. The acceptor compa
 ### Execution Report example
 
 ```text
-8=FIX.4.4|9=289|35=8|34=1090|49=TESTSELL1|52=20180920-18:23:53.671|
+8=FIX.4.4|9=251|35=8|34=1090|49=TESTSELL1|52=20180920-18:23:53.671|
 56=TESTBUY1|6=113.35|11=636730640278898634|14=3500|15=USD|17=20636730646335310000|
 21=2|31=113.35|32=3500|37=20636730646335310000|38=7000|39=1|40=1|54=1|55=MSFT|
-60=20180920-18:23:53.531|150=F|151=3500|10=151|
+60=20180920-18:23:53.531|150=F|151=3500|10=100|
 ```
 
 This says your 7000-share MSFT order (tag 11) is partially filled (tag 39=1): 3500 shares executed at $113.35 (tags 32, 31), and 3500 shares remain (tag 151).
@@ -271,18 +272,19 @@ Tag=value remains dominant for real-time trading due to size and parsing speed.
 
 ## Practical example: Binance FIX API in Go
 
-FIX makes more sense once you see it running. The client below connects to Binance's FIX API on testnet, subscribes to market data, places limit orders, and queries open orders.
+FIX makes more sense once you see it running. The client below connects to Binance's FIX API on testnet, subscribes to market data, and places and cancels limit orders.
 
 We'll use [QuickFIX/Go](https://github.com/quickfixgo/quickfix), the Go port of the popular QuickFIX engine. It handles session management, heartbeats, sequencing, and TLS out of the box.
 
-Binance exposes two FIX sessions:
+Binance exposes three FIX session types. This client uses Order Entry and Market Data:
 
 | Session     | Host                            | Port |
 | ----------- | ------------------------------- | ---- |
 | Order Entry | `fix-oe.testnet.binance.vision` | 9000 |
+| Drop Copy   | `fix-dc.testnet.binance.vision` | 9000 |
 | Market Data | `fix-md.testnet.binance.vision` | 9000 |
 
-Both use FIX 4.4 with `TargetCompID=SPOT` and require Ed25519 authentication.
+All of them use FIX 4.4 over TLS with `TargetCompID=SPOT` and require Ed25519 authentication.
 
 ### Authentication
 
@@ -314,7 +316,7 @@ func SignLogon(senderCompID, targetCompID string,
 }
 ```
 
-The signature goes into `RawData(96)`, and your API key into both `SenderCompID(49)` (set via QuickFIX config) and `Username(553)`.
+The signature goes into `RawData(96)` and your API key into `Username(553)`. `SenderCompID(49)` is a session name you pick yourself. Binance limits it to 8 characters (`^[a-zA-Z0-9-_]{1,8}$`) and it must be unique across your active sessions, so the API key can't go there.
 
 ### Injecting auth into Logon
 
@@ -332,8 +334,8 @@ func (app *OrderEntryApp) ToAdmin(msg *quickfix.Message,
     seqNum, _ := msg.Header.GetInt(quickfix.Tag(34))
     sendingTime, _ := msg.Header.GetString(quickfix.Tag(52))
 
-    sig := SignLogon(app.apiKey, "SPOT", seqNum,
-        sendingTime, app.privateKey)
+    sig := SignLogon(sessionID.SenderCompID, sessionID.TargetCompID,
+        seqNum, sendingTime, app.privateKey)
 
     msg.Body.SetString(quickfix.Tag(553), app.apiKey) // Username
     msg.Body.SetInt(quickfix.Tag(95), len(sig))       // RawDataLength
@@ -376,7 +378,7 @@ func (app *MarketDataApp) SubscribeBookTicker(symbol string) error {
 }
 ```
 
-Binance responds with `MarketDataSnapshotFullRefresh(W)` messages, which we parse in `FromApp()`:
+Binance responds with a `MarketDataSnapshot(W)` and then sends each change as a `MarketDataIncrementalRefresh(X)`. To keep the example short, `FromApp()` only parses the snapshot:
 
 ```go
 func (app *MarketDataApp) FromApp(msg *quickfix.Message,
@@ -459,30 +461,14 @@ func (app *OrderEntryApp) handleExecutionReport(msg *quickfix.Message) {
         "4": "CANCELED", "8": "REJECTED",
     }[ordStatus]
 
-    fmt.Printf("ExecReport: %s %s qty=%s price=%s status=%s leaves=%s id=%s\n",
-        symbol, status, qty, price, status, leavesQty, clOrdID)
+    fmt.Printf("ExecReport: %s qty=%s price=%s status=%s leaves=%s id=%s\n",
+        symbol, qty, price, status, leavesQty, clOrdID)
 }
 ```
 
 ### Listing open orders
 
-`OrderMassStatusRequest(AF)` with `MassStatusReqType=7` returns execution reports for all active orders:
-
-```go
-func (app *OrderEntryApp) QueryOpenOrders(symbol string) error {
-    msg := quickfix.NewMessage()
-    msg.Header.SetString(quickfix.Tag(35), "AF")
-
-    msg.Body.SetString(quickfix.Tag(584),
-        strconv.FormatInt(time.Now().UnixNano(), 10)) // MassStatusReqID
-    msg.Body.SetString(quickfix.Tag(585), "7")        // All orders
-    msg.Body.SetString(quickfix.Tag(55), symbol)      // Symbol
-
-    return quickfix.SendToTarget(msg, app.sessionID)
-}
-```
-
-Binance responds with one `ExecutionReport(8)` per open order, which flows into the same `handleExecutionReport` handler above.
+Binance's FIX Order Entry session has no message for listing open orders. Its schema doesn't include `OrderMassStatusRequest(AF)` or `OrderStatusRequest(H)`. You either track state from the `ExecutionReport(8)` stream yourself or ask the REST API (`GET /api/v3/openOrders`).
 
 ### Canceling orders
 
@@ -495,7 +481,6 @@ func (app *OrderEntryApp) CancelOrder(symbol, origClOrdID string) error {
         strconv.FormatInt(time.Now().UnixNano(), 10)) // ClOrdID
     msg.Body.SetString(quickfix.Tag(41), origClOrdID) // OrigClOrdID
     msg.Body.SetString(quickfix.Tag(55), symbol)      // Symbol
-    msg.Body.SetString(quickfix.Tag(54), "1")         // Side (required)
 
     return quickfix.SendToTarget(msg, app.sessionID)
 }
@@ -512,11 +497,11 @@ func main() {
 
     mdApp := NewMarketDataApp(apiKey, privKey)
     mdInitiator, _ := createInitiator(mdApp,
-        "configs/market_data.cfg", apiKey)
+        "configs/market_data.cfg")
 
     oeApp := NewOrderEntryApp(apiKey, privKey)
     oeInitiator, _ := createInitiator(oeApp,
-        "configs/order_entry.cfg", apiKey)
+        "configs/order_entry.cfg")
 
     mdInitiator.Start()
     defer mdInitiator.Stop()
@@ -526,15 +511,13 @@ func main() {
     // Wait for both sessions to log on, then subscribe
     mdApp.SubscribeBookTicker("BTCUSDT")
 
-    // CLI: buy 0.001 50000 | sell 0.001 60000 | orders | cancel <id>
+    // CLI: buy 0.001 50000 | sell 0.001 60000 | cancel <id>
     scanner := bufio.NewScanner(os.Stdin)
     for scanner.Scan() {
         parts := strings.Fields(scanner.Text())
         switch parts[0] {
         case "buy", "sell":
             oeApp.PlaceLimitOrder("BTCUSDT", parts[0], parts[1], parts[2])
-        case "orders":
-            oeApp.QueryOpenOrders("BTCUSDT")
         case "cancel":
             oeApp.CancelOrder("BTCUSDT", parts[1])
         }
@@ -555,11 +538,11 @@ ResetOnLogon=Y
 
 [SESSION]
 BeginString=FIX.4.4
-SenderCompID=PLACEHOLDER
+SenderCompID=OE1
 TargetCompID=SPOT
 ```
 
-`SenderCompID` gets overridden at runtime with the API key. Market data config is identical except the host points to `fix-md.testnet.binance.vision`.
+Market data config is identical except the host points to `fix-md.testnet.binance.vision` and `SenderCompID` is a different name (for example `MD1`).
 
 To run: generate an Ed25519 API key on [Binance Testnet](https://testnet.binance.vision/), set `BINANCE_FIX_API_KEY` and `BINANCE_FIX_PRIVATE_KEY` (base64-encoded 32-byte seed), and go.
 
@@ -584,19 +567,19 @@ sed 's/\x01/|/g' fix.log
 
 For testing without a real exchange:
 
-- QuickFIX Executor: simple order matching engine
+- QuickFIX Executor: example acceptor that fills every order it receives
 - fix-simple-server: minimal FIX acceptor for testing
 - FIXimulator: full-featured exchange simulator
 
 ## Beyond FIX: related protocols
 
-FIX has spawned several related standards:
+A few related standards are worth knowing:
 
-FAST (FIX Adapted for STreaming) is a binary encoding for market data, 10-20x smaller than FIX.
+FAST (FIX Adapted for STreaming) is a binary encoding from FIX Trading Community, used mostly for market data. It compresses messages to save bandwidth.
 
-SBE (Simple Binary Encoding) is a modern binary format used by CME and Binance. It's even faster than FAST.
+SBE (Simple Binary Encoding) is a newer binary format, also from FIX Trading Community, used by CME and Binance. It uses fixed field offsets, so decoding is cheaper than with FAST.
 
-FpML (Financial products Markup Language) is an XML-based protocol for OTC derivatives.
+FpML (Financial products Markup Language) is an XML-based protocol for OTC derivatives. It comes from ISDA and is a separate standard from FIX.
 
 ## References
 

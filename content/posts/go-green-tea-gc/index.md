@@ -1,6 +1,7 @@
 ---
 title: "Green Tea GC: How Go 1.26 Cuts Garbage Collection Overhead by Up to 40%"
 date: 2026-02-01
+lastmod: 2026-12-01
 draft: false
 description: "Go's new default garbage collector works with memory pages instead of individual objects. Here's how the algorithm works, why cache locality matters for GC, and when it won't help."
 tags: ["go", "performance", "garbage-collection"]
@@ -16,9 +17,9 @@ Go uses a [concurrent, tri-color mark-sweep collector](https://go.dev/blog/ismmk
 
 The trouble is the access pattern this produces. When the collector dequeues an object from its work list, it reads that object's memory to find pointers to other objects. Those objects live somewhere else in the heap, so the collector jumps there, reads that memory, finds more pointers, and jumps again.
 
-Each jump is likely a cache miss. The heap is large, gigabytes in production services, and the objects you're jumping between are scattered across different memory pages. The CPU's L1 cache is 32-64 KB and L2 is 256 KB-1 MB. Your heap is 2 GB.
+Each jump is likely a cache miss. The heap is large, gigabytes in production services, and the objects you're jumping between are scattered across different memory pages. On current server CPUs the L1 data cache is 32-48 KB per core and L2 is 1-2 MB. Your heap is 2 GB.
 
-As a result, 35% of all CPU cycles in the mark phase are stalled waiting for memory. The processor sits idle while data loads from L3 or main RAM.
+As a result, at least 35% of the time spent marking is stalled waiting for memory. The processor sits idle while data loads from L3 or main RAM.
 
 The existing collector uses a LIFO stack (depth-first traversal), which makes locality worse: each dequeued object is likely far from the previous one. The CPU prefetcher can't help because there's no predictable pattern.
 
@@ -70,13 +71,13 @@ FIFO lets spans "ripen." By the time a span reaches the front of the queue, it t
 
 Some spans never accumulate multiple objects. In pathological cases like deeply linked trees or sparse heaps, a span might have only one marked object when dequeued.
 
-Green Tea handles this with a fast path: it tracks the first marked object as a "representative" and sets a "hit" flag when a second object on the same span is marked. If the hit flag is never set, the worker skips the bitmap scan and processes the single object directly, with no overhead over the old algorithm.
+Green Tea handles this with a fast path: it tracks the first marked object as a "representative" and sets a "hit" flag when a second object on the same span is marked. If the hit flag is never set, the worker skips the bitmap scan and processes the single object directly. The Go team says this reduces regressions on such heaps but doesn't completely eliminate them.
 
 ## AVX-512: hardware-accelerated scanning
 
-On CPUs with AVX-512 support (Intel Ice Lake+, AMD Zen 4+), Green Tea uses vector instructions to process entire spans in a few cycles.
+On CPUs with AVX-512 support (Intel Ice Lake+, AMD Zen 4+), Green Tea uses vector instructions to process an entire span in a few straight-line instructions.
 
-A span's metadata bitmap fits in a 512-bit register, so a single `VPTESTMD` instruction can compute gray-but-not-black objects for an entire span. A permute instruction can gather pointers from those objects in parallel.
+All of a span's metadata fits in two 512-bit registers. The scan kernel expands the gray-but-not-black object bitmap into a one-bit-per-word bitmap with the `VGF2P8AFFINEQB` instruction (from the GFNI extension), ANDs it with the span's pointer bitmap, and then collects the pointers 64 bytes of memory at a time with `VPCOMPRESSQ`.
 
 This gives an additional ~10% reduction in GC overhead on top of the base Green Tea improvement. Go 1.25 shipped without this; Go 1.26 includes it.
 
@@ -95,12 +96,12 @@ From the Go team's benchmarks and community reports, here's where Green Tea help
 And where it doesn't:
 
 - [DoltHub](https://www.dolthub.com/blog/2025-09-26-greentea-gc-with-dolt/) (SQL database engine): no measurable improvement, slight regression in mark time
-- bleve-index (search indexer): "performance is a wash." Its low-fanout binary tree with frequent rotations scatters objects across spans, so Green Tea scans single objects per span most of the time
+- bleve-index (search indexer): "performance overall is a wash." Its low-fanout binary tree with frequent rotations scatters objects across spans, and half of all span scans cover a single object
 - Programs with minimal GC pressure: no change (you can't optimize what isn't running)
 
-The Go team is direct about this: "Green Tea has good locality when the application itself has good locality. It can't create locality out of nothing."
+The Go team is direct about this. Green Tea rests on the hypothesis that enough objects accumulate on a page to pay for the accumulation, and some workloads only ever give it one object per page at a time.
 
-If your heap is a large graph of tiny objects with no spatial correlation, each object on a different page, Green Tea performs essentially the same as the old collector. The single-object optimization prevents regression, but there's nothing to gain.
+If your heap is a large graph of tiny objects with no spatial correlation, each object on a different page, Green Tea performs about the same as the old collector, or slightly worse. The single-object optimization limits the regression, but there's nothing to gain.
 
 ## When Green Tea matters for your code
 
@@ -120,7 +121,7 @@ Green Tea helps less when:
 
 In Go 1.26, Green Tea is the default. You don't need to do anything.
 
-To opt out (this escape hatch is removed in Go 1.27):
+To opt out (the release notes say this setting is expected to be removed in Go 1.27):
 
 ```bash
 GOEXPERIMENT=nogreenteagc go build ./...
@@ -138,7 +139,7 @@ benchstat old.txt new.txt
 GODEBUG=gctrace=1 ./your-service 2>&1 | grep 'gc '
 ```
 
-Look at the `@` field in gctrace output, which is the percentage of CPU used by GC, and compare it between builds.
+Look at the percentage field in the gctrace output (the `N%` right after the `@Ns` timestamp), which is the share of time spent in GC since program start, and compare it between builds.
 
 ## What it means for Go's runtime
 

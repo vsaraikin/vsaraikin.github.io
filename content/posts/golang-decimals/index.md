@@ -1,6 +1,7 @@
 ---
 title: "How Do Go Decimal Packages Work Under the Hood?"
 date: 2025-11-19
+lastmod: 2026-12-01
 draft: false
 description: "Inside shopspring/decimal: what type Decimal hides, why .Add allocates 6 times, and how three libraries trade precision for speed."
 tags: ["go", "performance"]
@@ -34,58 +35,60 @@ Go has three options, and all of them are slower than float64.
 | --------------------------------------------------------------- | ----------- | --------- | --------------------------- | ------------------------ |
 | **[shopspring/decimal](https://github.com/shopspring/decimal)** | Slowest     | Unlimited | Allocates heavily           | Most popular, safest API |
 | **[cockroachdb/apd](https://github.com/cockroachdb/apd)**       | Middle      | Unlimited | Mutable, reuses memory      | Used in CockroachDB SQL  |
-| **[govalues/decimal](https://github.com/govalues/decimal)**     | Fastest     | 19 digits | Stack-allocated, zero alloc | Blows up on overflow     |
+| **[govalues/decimal](https://github.com/govalues/decimal)**     | Fastest     | 19 digits | Stack-allocated, zero alloc | Returns an error on overflow |
 
 ## Benchmarks
 
-Test environment: Apple M1, Go 1.25.1.
+Test environment: Apple M4 Pro, Go 1.25.1. The benchmark code is in `decimal-benchmark` next to this post.
 
 ### Addition
 
 ```text
 Library      ns/op    B/op    allocs   vs float64
-float64      0.32     0       0        1.0x
-govalues     5.70     0       0        17.8x
-cockroach    26.53    0       0        83.3x
-shopspring   99.11    176     6        311x
+float64      0.27     0       0        1.0x
+govalues     3.58     0       0        13.4x
+cockroach    16.34    0       0        60.9x
+shopspring   72.30    176     6        269x
 ```
 
 ### Multiplication
 
 ```text
 Library      ns/op    B/op    allocs   vs float64
-float64      0.31     0       0        1.0x
-govalues     5.67     0       0        18.3x
-cockroach    21.60    0       0        69.8x
-shopspring   38.20    80      2        123x
+float64      0.27     0       0        1.0x
+govalues     3.82     0       0        14.2x
+cockroach    13.16    0       0        49.0x
+shopspring   27.25    80      2        101x
 ```
 
 ### Division
 
 ```text
 Library      ns/op    B/op    allocs   vs float64
-float64      0.32     0       0        1.0x
-cockroach    18.54    16      1        58.4x
-shopspring   280.7    368     12       884x
-govalues     289.4    0       0        911x
+float64      0.28     0       0        1.0x
+cockroach    77.08    0       0        280x
+shopspring   186.5    368     12       678x
+govalues     197.9    0       0        719x
 ```
 
-Division kills govalues because it needs more precision than 19 digits can provide.
+Division kills govalues. `12345.67 / 123` has no exact 19-digit answer, so the fast uint64 path gives up and the library redoes the division with a `big.Int` taken from a `sync.Pool`.
+
+cockroachdb/apd needs an explicit precision to divide. Its `BaseContext` has precision 0, and `Quo` returns an error with it, so the benchmark uses 19 digits to match govalues.
 
 ### Complex ((price × qty) + tax - discount)
 
 ```text
 Library      ns/op    B/op    allocs   vs float64
-float64      0.32     0       0        1.0x
-govalues     27.55    0       0        86.5x
-cockroach    120.0    0       0        377x
-shopspring   387.9    616     19       1,218x
+float64      0.51     0       0        1.0x
+govalues     17.85    0       0        34.8x
+cockroach    79.36    0       0        155x
+shopspring   283.2    616     19       552x
 ```
 
 Here are all four benchmarks on one scale.
 
 ![Decimal library benchmarks: ns per operation for addition, multiplication, division and a compound expression](static/chart-decimal-benchmarks.svg)
-*ns per operation, Apple M1, Go 1.25.1. The float64 bars are there, they're just too short to see.*
+*ns per operation, Apple M4 Pro, Go 1.25.1. The float64 bars are there, they're just too short to see.*
 
 Notice that the ranking isn't stable. govalues is the fastest decimal in three panels and the slowest in division.
 
@@ -143,9 +146,11 @@ Third, return a new Decimal. `Decimal{value: 1205, exp: -3}` = 1.205.
 
 ## Why 6 allocations for a single Add
 
-The benchmark says `shopspring 99.11 ns/op, 176 B/op, 6 allocs`. Where do the 6 allocations come from?
+The benchmark says `shopspring 72.30 ns/op, 176 B/op, 6 allocs`. Where do the 6 allocations come from?
 
-The `rescale` method alone allocates three `big.Int` values: a copy of the original value, the power of 10, and the scaled result. When both operands need rescaling, that's six. Add the final result allocation, and a single `.Add()` call can trigger 4-7 heap allocations depending on whether exponents match.
+A new `big.Int` costs two heap allocations: one for the struct and one for the slice that holds its digits. The benchmark adds `99.99` (exp=-2) and `8.5` (exp=-1), so one operand has to be rescaled. `rescale` creates two `big.Int` values: a copy of the original value and the power of 10. The multiplication then writes into the copy. That's four allocations. The `new(big.Int)` for the sum adds two more, which makes six.
+
+When the exponents already match, `rescale` is skipped and `Add` allocates twice. `testing.AllocsPerRun` confirms both numbers.
 
 This is a deliberate design choice. shopspring chose immutability: every method returns a new Decimal and never mutates the receiver. That makes the API safe and leaves a lot of garbage for the GC.
 
@@ -159,8 +164,8 @@ ctx.Add(result, a, b) // Reuses result
 ctx.Mul(result, result, c) // Still reusing
 ```
 
-Same `big.Int` under the hood, but `z.Add(x, y)` writes into `z` instead of allocating. That's faster but more error-prone, since you can accidentally mutate inputs.
+The coefficient is still a big integer, but `ctx.Add(z, x, y)` writes into `z` instead of allocating. Since v3 the coefficient is apd's own `BigInt`, which keeps small values in an inline array and only falls back to a heap `big.Int` for large ones. That's faster but more error-prone, since you can accidentally mutate inputs.
 
-govalues/decimal avoids `big.Int` entirely. The whole decimal fits in 16 bytes (two uint64s), so it's stack-allocated with zero heap allocations. The tradeoff is 19 digits of precision, and division can overflow.
+govalues/decimal keeps `big.Int` off the common path. The whole decimal fits in 16 bytes (a sign, a scale and a uint64 coefficient), so it's stack-allocated with zero heap allocations. The tradeoff is 19 digits of precision. Results that need more are rounded, and if the integer part doesn't fit in 19 digits the method returns an error.
 
-You pay an 18-1218x performance penalty for correctness. Where you land in that range depends on which tradeoff you pick: unlimited precision with heap pressure, mutable reuse with footguns, or fixed precision with overflow risk.
+You pay a 13-719x performance penalty for correctness. Where you land in that range depends on which tradeoff you pick: unlimited precision with heap pressure, mutable reuse with footguns, or fixed precision with overflow risk.

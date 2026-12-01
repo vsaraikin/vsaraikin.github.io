@@ -1,6 +1,7 @@
 package decimalbench
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/cockroachdb/apd/v3"
@@ -8,13 +9,28 @@ import (
 	shopspring "github.com/shopspring/decimal"
 )
 
+// The float64 inputs are package-level variables and the result goes to a
+// package-level sink. With local constants the compiler folds the arithmetic
+// away and the benchmark times an empty loop.
+var (
+	f64Price    = 99.99
+	f64Tax      = 8.50
+	f64Unit     = 19.99
+	f64Quantity = 1000.0
+	f64Total    = 12345.67
+	f64Count    = 123.0
+	f64Item     = 29.99
+	f64Qty      = 15.0
+	f64Rate     = 0.08
+	f64Discount = 5.00
+	f64Sink     float64
+)
+
 // Benchmark simple addition: price + tax
 func BenchmarkAddition_Float64(b *testing.B) {
-	price := 99.99
-	tax := 8.50
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = price + tax
+		f64Sink = f64Price + f64Tax
 	}
 }
 
@@ -49,11 +65,9 @@ func BenchmarkAddition_Cockroach(b *testing.B) {
 
 // Benchmark multiplication: price * quantity
 func BenchmarkMultiply_Float64(b *testing.B) {
-	price := 19.99
-	quantity := 1000.0
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = price * quantity
+		f64Sink = f64Unit * f64Quantity
 	}
 }
 
@@ -88,11 +102,9 @@ func BenchmarkMultiply_Cockroach(b *testing.B) {
 
 // Benchmark division: total / count
 func BenchmarkDivide_Float64(b *testing.B) {
-	total := 12345.67
-	count := 123.0
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = total / count
+		f64Sink = f64Total / f64Count
 	}
 }
 
@@ -118,7 +130,12 @@ func BenchmarkDivide_Cockroach(b *testing.B) {
 	total, _, _ := apd.NewFromString("12345.67")
 	count, _, _ := apd.NewFromString("123")
 	result := apd.New(0, 0)
-	ctx := apd.BaseContext
+	// BaseContext has Precision 0, and Quo refuses to run with it: it returns
+	// an error without dividing. 19 digits matches govalues.
+	ctx := apd.BaseContext.WithPrecision(19)
+	if _, err := ctx.Quo(result, total, count); err != nil {
+		b.Fatal(err)
+	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_, _ = ctx.Quo(result, total, count)
@@ -129,7 +146,7 @@ func BenchmarkDivide_Cockroach(b *testing.B) {
 func BenchmarkParse_Float64(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = 123.45
+		f64Sink, _ = strconv.ParseFloat("123.45", 64)
 	}
 }
 
@@ -156,15 +173,11 @@ func BenchmarkParse_Cockroach(b *testing.B) {
 
 // Benchmark complex calculation: (price * qty) + tax - discount
 func BenchmarkComplex_Float64(b *testing.B) {
-	price := 29.99
-	qty := 15.0
-	tax := 0.08
-	discount := 5.00
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		subtotal := price * qty
-		taxAmount := subtotal * tax
-		_ = subtotal + taxAmount - discount
+		subtotal := f64Item * f64Qty
+		taxAmount := subtotal * f64Rate
+		f64Sink = subtotal + taxAmount - f64Discount
 	}
 }
 
