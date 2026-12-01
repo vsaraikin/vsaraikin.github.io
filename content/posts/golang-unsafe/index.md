@@ -1,6 +1,7 @@
 ---
 title: "Go's unsafe Package: Power, Peril, and Practical Patterns"
 date: 2025-10-29
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into Go's unsafe package: what it is, how it works, when to use it, and why you probably shouldn't."
 tags: ["go", "systems"]
@@ -18,7 +19,7 @@ The [`unsafe`](https://pkg.go.dev/unsafe) package provides three things:
 
 1. `unsafe.Pointer`, a pointer that can point to any type
 2. Type functions: `Sizeof`, `Alignof`, `Offsetof`
-3. Memory functions: `Add`, `Slice`, `String`, `SliceData`, `StringData`
+3. Memory functions: `Add` and `Slice` (Go 1.17+), `String`, `SliceData` and `StringData` (Go 1.20+)
 
 That's the whole package.
 
@@ -70,11 +71,11 @@ The first two are useful. The last two are dangerous.
 // DANGEROUS: Don't do this
 ptr := unsafe.Pointer(&x)
 addr := uintptr(ptr)  // Now it's just a number
-// GC can move or free x here!
+// Nothing keeps x alive here, and its address may change!
 ptr2 := unsafe.Pointer(addr)  // May point to garbage
 ```
 
-The garbage collector can move objects at any time. If you store an address in a `uintptr`, the GC won't update it, and your pointer becomes invalid.
+Go's garbage collector doesn't move heap objects today, but the runtime does move goroutine stacks when they grow, and a `uintptr` doesn't keep its object alive. If you store an address in a `uintptr`, the runtime won't update it and the GC won't treat it as a reference, so the pointer you rebuild from it can be invalid.
 
 The rule: never store `uintptr` in a variable. Convert back to `unsafe.Pointer` in the same expression.
 
@@ -176,9 +177,18 @@ f := *(*float64)(unsafe.Pointer(&i))
 fmt.Println(f)  // 100.0
 ```
 
-The requirement is that T2 must be no larger than T1.
+The requirement is that T2 is no larger than T1 and that the two share an equivalent memory layout.
 
-### Pattern 2: unsafe.Pointer → uintptr → unsafe.Pointer (same expression)
+### Pattern 2: unsafe.Pointer → uintptr (one way)
+
+```go
+// Fine for printing or logging an address
+fmt.Printf("%#x\n", uintptr(unsafe.Pointer(&x)))
+```
+
+The result is a plain integer. You can't turn it back into a pointer later.
+
+### Pattern 3: unsafe.Pointer → uintptr → unsafe.Pointer with arithmetic (same expression)
 
 ```go
 // Advance pointer by offset
@@ -187,30 +197,36 @@ p := unsafe.Pointer(uintptr(ptr) + offset)
 
 Both conversions must be in the same expression, with nothing stored in a variable in between.
 
-### Pattern 3: calling reflect.Value.Pointer() or UnsafeAddr()
-
-```go
-// Must convert immediately in same expression
-p := (*int)(unsafe.Pointer(reflect.ValueOf(&x).Pointer()))
-```
-
 ### Pattern 4: syscall arguments
 
 The compiler has special handling for syscalls:
 
 ```go
 // Compiler keeps the object alive during syscall
-syscall.Syscall(SYS_READ, fd, uintptr(unsafe.Pointer(&buf[0])), len(buf))
+syscall.Syscall(syscall.SYS_READ, uintptr(fd), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 ```
 
 You cannot store the `uintptr` in a variable first.
 
-### Pattern 5: unsafe.Add, unsafe.Slice
+### Pattern 5: calling reflect.Value.Pointer() or UnsafeAddr()
 
 ```go
-next := unsafe.Add(ptr, 8)
-slice := unsafe.Slice((*byte)(ptr), length)
+// Must convert immediately in same expression
+p := (*int)(unsafe.Pointer(reflect.ValueOf(&x).Pointer()))
 ```
+
+### Pattern 6: reflect.SliceHeader and reflect.StringHeader
+
+```go
+var s string
+hdr := (*reflect.StringHeader)(unsafe.Pointer(&s))
+hdr.Data = uintptr(unsafe.Pointer(p))
+hdr.Len = n
+```
+
+The headers are only valid when they point at a real slice or string, as above. Both types are deprecated now. New code should use `unsafe.String`, `unsafe.StringData`, `unsafe.Slice` and `unsafe.SliceData`.
+
+`unsafe.Add` and `unsafe.Slice` are functions with their own rules, so they aren't on this list. They replace patterns 3 and 6 in new code.
 
 ## Zero-copy string conversion
 
@@ -246,15 +262,19 @@ func BytesToString(b []byte) string {
 
 ### Compiler optimization
 
-The compiler can [optimize standard conversions](https://go.dev/doc/go1.22#compiler) in some cases:
+The compiler already skips the copy in some cases:
 
 ```go
-// The compiler may optimize this to zero-copy
-// if b doesn't escape and isn't modified
-s := string(b)
+// No copy: the string is only used for a comparison or a map lookup
+if string(b) == want { /* ... */ }
+v := m[string(b)]
+
+// No copy since Go 1.22: the slice is never modified and doesn't escape
+bb := []byte(s)
+for _, c := range bb { /* ... */ }
 ```
 
-The compiler detects when the result doesn't escape to the heap and isn't modified, then skips the copy. Check if your code benefits before reaching for `unsafe`.
+A plain `s := string(b)` that you keep using still allocates and copies. I checked these with a 1 KB input on Go 1.26.5: the first three report 0 allocs/op, the last one reports 1. Check if your code benefits before reaching for `unsafe`.
 
 ### Don't modify the bytes
 
@@ -272,12 +292,12 @@ Strings are immutable, and the bytes might live in read-only memory. Modifying t
 
 ### fasthttp
 
-[fasthttp](https://github.com/valyala/fasthttp) processes 200K requests/second using zero-allocation patterns:
+[fasthttp](https://github.com/valyala/fasthttp) is built around zero-allocation patterns. Its README cites a production deployment serving up to 200K requests per second per physical server.
 
 ```go
 // From fasthttp: zero-copy string conversion
 func b2s(b []byte) string {
-    return *(*string)(unsafe.Pointer(&b))
+    return unsafe.String(unsafe.SliceData(b), len(b))
 }
 
 func s2b(s string) []byte {
@@ -296,7 +316,7 @@ They use `unsafe` throughout for:
 Go's standard library uses `unsafe` too:
 
 - reflect uses it to implement type introspection
-- sync uses it for atomic operations on complex types
+- sync/atomic uses it to implement `atomic.Value` and `atomic.Pointer[T]`
 - runtime obviously needs raw memory access
 - strings.Builder uses `unsafe` internally for efficiency
 
@@ -312,24 +332,24 @@ func (b *Builder) String() string {
 Libraries like [molecule](https://github.com/richardartoul/molecule) use `unsafe` for zero-allocation parsing:
 
 ```go
-// Returns unsafe view over underlying bytes
-func (v Value) AsBytesUnsafe() []byte {
-    return unsafe.Slice((*byte)(v.ptr), v.len)
+// Returns a string that is an unsafe view over the underlying bytes
+func (v *Value) AsStringUnsafe() (string, error) {
+    return unsafeBytesToString(v.Bytes), nil
 }
 ```
 
 ## Performance: is it worth it?
 
-Here's a benchmark of string ↔ []byte conversion on a 1KB string.
+Here's a benchmark of string → []byte conversion on a 1KB string, measured on an Apple M4 Pro with Go 1.26.5. The other direction measures the same.
 
 ```text
-BenchmarkStandardConversion-8    5000000    234 ns/op    1024 B/op    1 allocs/op
-BenchmarkUnsafeConversion-8     500000000   2.3 ns/op       0 B/op    0 allocs/op
+BenchmarkStandardConversion-14       5732211    100.4 ns/op    1024 B/op    1 allocs/op
+BenchmarkUnsafeConversion-14      1000000000     0.51 ns/op       0 B/op    0 allocs/op
 ```
 
-That's 100x faster, with zero allocations.
+That's about 200x faster, with zero allocations.
 
-But 234ns is nothing if you're doing I/O. Network calls and database queries take milliseconds, so that 234ns is noise.
+But 100ns is nothing if you're doing I/O. Network calls and database queries take milliseconds, so that 100ns is noise.
 
 Use unsafe for:
 
@@ -375,7 +395,7 @@ go func() {
 func bad() *int {
     x := 42
     addr := uintptr(unsafe.Pointer(&x))
-    // x goes out of scope, GC can reclaim it
+    // The uintptr doesn't keep x alive, and its stack frame is gone after return
     return (*int)(unsafe.Pointer(addr))  // Dangling pointer
 }
 ```

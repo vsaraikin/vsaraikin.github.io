@@ -1,6 +1,7 @@
 ---
 title: "The LMAX Disruptor: Why a Ring Buffer Beats Your Queue"
 date: 2026-02-23
+lastmod: 2026-12-01
 draft: false
 description: "How LMAX built a lock-free ring buffer that processes 6 million orders per second on a single thread, and what it teaches about writing code that respects hardware."
 tags: ["java", "concurrency", "performance", "systems"]
@@ -8,7 +9,7 @@ tags: ["java", "concurrency", "performance", "systems"]
 
 LMAX Exchange is a trading exchange that processes 6 million orders per second on one thread, in one JVM, on commodity hardware. The data structure that makes it work is called the Disruptor. It's a ring buffer, and most of this post is about why that beats a queue.
 
-I went down this rabbit hole after hitting performance walls with `ArrayBlockingQueue` in a project at work. The numbers I found were hard to believe at first: 52 nanoseconds mean latency versus 32,757 nanoseconds for the same pipeline using a standard bounded queue. That's three orders of magnitude with the same hardware, the same data and the same logical flow.
+I went down this rabbit hole after hitting performance walls with `ArrayBlockingQueue` in a project at work. The numbers I found were hard to believe at first: 52 nanoseconds mean latency versus 32,757 nanoseconds for the same pipeline using a standard bounded queue. That's 630x, close to three orders of magnitude, with the same hardware, the same data and the same logical flow.
 
 ## The problem with queues
 
@@ -77,17 +78,17 @@ This is called **false sharing**, and it's brutal. I wrote a whole post on it: [
 The Disruptor's fix is padding. Each `Sequence` object stuffs 56 bytes of unused longs on each side of the actual value:
 
 ```java
-// LhsPadding class
-public long p1, p2, p3, p4, p5, p6, p7;
+// LhsPadding class (Disruptor 3.x)
+protected long p1, p2, p3, p4, p5, p6, p7;
 
 // Value class
 protected volatile long value;
 
 // RhsPadding class
-public long p8, p9, p10, p11, p12, p13, p14;
+protected long p9, p10, p11, p12, p13, p14, p15;
 ```
 
-7 longs times 8 bytes equals 56 bytes of padding per side, so the value sits alone in its own cache line. With no false sharing, reads from different cores hit L1 cache instead of bouncing to main memory.
+7 longs times 8 bytes equals 56 bytes of padding per side (Disruptor 4 gets the same 56 bytes from `byte` fields), so the value sits alone in its own cache line. With no false sharing, reads from different cores hit L1 cache instead of bouncing to main memory.
 
 The latency difference between L1 and main memory:
 
@@ -102,7 +103,7 @@ Going all the way to RAM is 60-80x slower, and false sharing forces that penalty
 
 ## Wait strategies
 
-When a consumer has caught up to the producer and there's nothing to read, it needs to wait. The Disruptor gives you four options.
+When a consumer has caught up to the producer and there's nothing to read, it needs to wait. The user guide describes four options.
 
 BusySpinWaitStrategy burns CPU in a tight loop. It has the lowest latency, and your electricity bill won't thank you. Use it when you have dedicated cores and nanoseconds matter.
 
@@ -173,7 +174,7 @@ Latency (50 million events, Core i7-2720QM):
 
 Mean latency is 630x better, and the 99th percentile is 16,384x better.
 
-Throughput (AMD EPYC 9374F, Disruptor v4):
+Throughput (AMD EPYC 9374F, Linux 5.4, OpenJDK 11, Disruptor v4, from the newer results table in the technical paper):
 
 | Pattern | ArrayBlockingQueue | Disruptor | Speedup |
 |---------|-------------------|-----------|---------|
@@ -184,7 +185,7 @@ Throughput (AMD EPYC 9374F, Disruptor v4):
 ![Throughput of ArrayBlockingQueue and Disruptor for unicast, pipeline and multicast topologies](static/chart-throughput.svg)
 *Throughput in millions of operations per second. The queue loses most of its throughput as consumers are added, the Disruptor loses about half.*
 
-The more complex the topology, the bigger the gap. Multicast is nearly 30x faster because queues need three separate copies while the Disruptor shares one ring buffer.
+The more complex the topology, the bigger the gap. Multicast is nearly 30x faster. The queue version needs a separate queue for every consumer, while the Disruptor shares one ring buffer.
 
 ## What I took away
 

@@ -1,6 +1,7 @@
 ---
 title: "Solving Jane Street's Subtiles 2 Puzzle"
 date: 2026-02-22
+lastmod: 2026-12-01
 draft: false
 description: "A walkthrough of Jane Street's February 2026 puzzle: nesting polyominoes on a 13x13 grid, and the C++ solver that cracks it."
 tags: ["puzzles", "algorithms", "c++", "backtracking"]
@@ -49,9 +50,9 @@ At every step, the old shape is still in there somewhere.
 
 ## First problem: what are a, b, c?
 
-Before touching the grid, you've gotta crack the variables. The puzzle image has cells with stuff like `c^b`, `b^2`, `(2^b + 1)/(ac)`, and about 30 other expressions. Every one of them needs to evaluate to a positive integer between 1 and 16.
+Before touching the grid, you've gotta crack the variables. The puzzle image has cells with stuff like `c^b`, `b^2`, `(2^b + 1)/(ac)`, and 34 other expressions. Every one of them needs to evaluate to a positive integer between 1 and 17 (1+2+...+17 = 153 still fits in 169 cells, and 18 would not).
 
-That's a pretty tight constraint, so I brute-forced it: loop over small values of a, b, c, evaluate all the expressions, and check that they all come out to integers in range. Not many combos survive.
+That's a pretty tight constraint, so I brute-forced it: loop over small values of a, b, c (negatives and simple fractions included), evaluate all the expressions, and check that they all come out to integers in range. Not many combos survive. The one that works is a = 1/4, b = -3, c = 1/2.
 
 Once you've got the values, those expressions turn into hard clues. My solver stores the resolved numbers directly:
 
@@ -72,7 +73,7 @@ const vector<tuple<int, int, int>> clue_list = {
 };
 ```
 
-That's 36 clue cells locked in. The rest is up to the solver.
+That's 37 clue cells locked in. The rest is up to the solver.
 
 ## Building every possible shape
 
@@ -105,7 +106,7 @@ for (auto& parent : valid_shapes[k - 1]) {
 }
 ```
 
-That `can_cover_clues` check does most of the work. Say value 15 has three clue cells scattered across the grid. Any 15-omino shape that can't reach all three positions (after trying all 8 rotations/reflections) gets tossed immediately. This kills most candidates early.
+That `can_cover_clues` check does most of the work. Value 15 has four clue cells scattered across the grid. Any 15-omino shape that can't reach all four positions (after trying all 8 rotations/reflections) gets tossed immediately. This kills most candidates early.
 
 ### Pruning the dead branches
 
@@ -128,17 +129,17 @@ Think of it like trimming a tree. If a branch doesn't reach the canopy, cut it a
 
 A "shape" is abstract. An L-piece is an L-piece regardless of where it sits. A **placement** is that same L-piece nailed down to specific grid coordinates.
 
-For every value K, I go through every surviving K-omino shape, every rotation, and every valid position on the 13x13 grid. Does it cover the clue cells? Does it avoid cells claimed by other values? Does it stay in bounds?
+For every value K, I go through every surviving K-omino shape, every rotation and reflection, and every valid position on the 13x13 grid. Does it cover the clue cells? Does it avoid cells claimed by other values? Does it stay in bounds?
 
-The ones that pass all three checks get stored. I printed the counts while debugging and... yeah. Some values have tens of thousands of valid placements. Others (the bigger, more constrained ones) have barely a handful. The solver ended up relying on that asymmetry.
+The ones that pass all three checks get stored. I printed the counts while debugging and... yeah. Value 10 has over 10,000 valid placements. Value 12, pinned by four clue cells, has 48. The solver ended up relying on that asymmetry.
 
 ## Start from the middle
 
 The search order is what I'm most proud of.
 
-My first attempt placed values 1, 2, 3, 4, ... in order. It ran for 40 minutes before I killed it. The problem is obvious in hindsight: a 1-omino is a single cell, and it can go in any of ~130 empty cells. A 2-omino has hundreds of placements. You're branching like crazy on the early, easy values, and by the time you reach the hard ones the tree is enormous.
+My first attempt placed values 1, 2, 3, 4, ... in order. It ran for 40 minutes before I killed it. The problem is obvious in hindsight. The small values are cheap to place (the 1 is a clue cell, the 2 has 8 placements, the 3 has 48), but they tell you almost nothing about the big shapes. By the time the search reaches 7 through 10 it is branching over thousands of placements for each value, and the values that would rule most of them out come last.
 
-So I flipped it and started with the most constrained value. For my puzzle, that was K=12, which had the fewest placements after all the pruning. Place the 12-omino first, then expand outward in both directions:
+So I flipped it and started with the most constrained of the big values. For my puzzle, that was K=12, which had only 48 placements after all the pruning, against 1,160 for 11 and 736 for 13. Place the 12-omino first, then expand outward in both directions:
 
 ```text
 12 → 11 → 13 → 10 → 14 → 9 → 15 → 8 → 16 → 7 → 6 → 5 → 4 → 3 → 2 → 1
@@ -221,7 +222,7 @@ Grow the shapes instead of enumerating them. Generating all 16-ominoes from scra
 
 Precompute everything you can. The compatibility tables (which shapes at K are children/parents of which shapes at K-1) get built once, so during backtracking, finding candidates is a map lookup.
 
-Start where the constraints are tightest. This one I learned the hard way. My first solver choked because it started from K=1 and drowned in possibilities. Starting from K=12 and expanding outward means every step has a small candidate set, and that took the solver from "runs forever" to "runs in seconds."
+Start where the constraints are tightest. This one I learned the hard way. My first solver choked because it started from K=1 and drowned in possibilities. Starting from K=12 and expanding outward means every step has a small candidate set, and that took the solver from "runs forever" to about half a minute on an Apple M4 Pro. Nearly all of that is shape generation. The backtracking itself finishes in under a millisecond.
 
 ## Build it yourself
 

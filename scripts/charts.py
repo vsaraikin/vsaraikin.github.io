@@ -120,10 +120,10 @@ def hbar_panels(title, panels, unit, shared_scale=False, legend=None, footnote=N
 def decimals():
     post = "golang-decimals"
     data = {
-        "Addition": [("float64", 0.32, None), ("govalues", 5.70, "17.8x"), ("cockroach", 26.53, "83.3x"), ("shopspring", 99.11, "311x")],
-        "Multiplication": [("float64", 0.31, None), ("govalues", 5.67, "18.3x"), ("cockroach", 21.60, "69.8x"), ("shopspring", 38.20, "123x")],
-        "Division": [("float64", 0.32, None), ("cockroach", 18.54, "58.4x"), ("shopspring", 280.7, "884x"), ("govalues", 289.4, "911x")],
-        "(price × qty) + tax − discount": [("float64", 0.32, None), ("govalues", 27.55, "86.5x"), ("cockroach", 120.0, "377x"), ("shopspring", 387.9, "1,218x")],
+        "Addition": [("float64", 0.27, None), ("govalues", 3.58, "13.4x"), ("cockroach", 16.34, "60.9x"), ("shopspring", 72.30, "269x")],
+        "Multiplication": [("float64", 0.27, None), ("govalues", 3.82, "14.2x"), ("cockroach", 13.16, "49.0x"), ("shopspring", 27.25, "101x")],
+        "Division": [("float64", 0.28, None), ("cockroach", 77.08, "280x"), ("shopspring", 186.5, "678x"), ("govalues", 197.9, "719x")],
+        "(price × qty) + tax − discount": [("float64", 0.51, None), ("govalues", 17.85, "34.8x"), ("cockroach", 79.36, "155x"), ("shopspring", 283.2, "552x")],
     }
     panels = [(name, [(lib, v, GRAY if lib == "float64" else BLUE, note) for lib, v, note in rows])
               for name, rows in data.items()]
@@ -195,7 +195,7 @@ def cpu_cache():
         ("Array sum: sequential vs random index", "ms", "~50x", [("Sequential", 12), ("Random", 620)]),
         ("Matrix traversal: row-major vs column-major", "ms", "7.5x", [("Row-major", 245), ("Column-major", 1842)]),
         ("Iteration: std::vector vs std::list", "ms", "~10x", [("Vector", 8), ("List", 87)]),
-        ("Two counters, two threads: padded vs sharing a cache line", "ns", "6.4x", [("Padded", 7000), ("False sharing", 45000)]),
+        ("Two atomic counters, two goroutines: padded vs sharing a cache line (Apple M4 Pro)", "ms", "4.9x", [("Padded", 1.85), ("False sharing", 9.05)]),
     ]
     # units differ per panel, so build panels by hand to print the right unit
     body, y = [], 8
@@ -221,7 +221,7 @@ def cpu_cache():
     body.append(text(0, y + 8, "Same work in both rows of each pair; only the memory layout or access order changes. Each pair has its own scale.", 11.5, MUTED))
     y += 18
     write(post, "access-patterns.svg", svg(W, y, body,
-          "Four benchmarks from this post where the cache-friendly version is 6x to 50x faster"))
+          "Four benchmarks from this post where the cache-friendly version is 5x to 50x faster"))
 
 
 # --------------------------------------------------------------------------
@@ -256,8 +256,9 @@ def atomics():
     body, y = [], 8
     plot_w = W - LABEL_W - RIGHT_PAD
     for ptitle, unit, rws in [
-        ("Go, single goroutine: one increment", "ns", [("atomic.AddInt64", 0.5), ("sync.Mutex", 12.3)]),
-        ("C++, 4 threads: 100M increments in total", "ms", [("std::atomic", 287), ("std::mutex", 4823)]),
+        ("Go, one goroutine: one increment", "ns", [("atomic.AddInt64", 1.70), ("sync.Mutex", 1.92)]),
+        ("Go, 14 goroutines on one counter: one increment", "ns", [("atomic.AddInt64", 47.51), ("sync.Mutex", 90.79)]),
+        ("C++, 4 threads: 100M increments in total", "ms", [("std::atomic", 951), ("std::mutex", 1272)]),
     ]:
         body.append(text(0, y + 12, ptitle, 13, TEXT, weight=600))
         y += 24
@@ -272,11 +273,11 @@ def atomics():
             lx = LABEL_W + max(bw, 1.5) + 8
             body.append(text(lx, cy + 4, val, 12, TEXT, weight=500))
             if i:
-                body.append(text(lx + len(val) * 6.9 + 8, cy + 4, f"{v / rws[0][1]:.0f}x", 11.5, MUTED))
+                body.append(text(lx + len(val) * 6.9 + 8, cy + 4, f"{v / rws[0][1]:.1f}x", 11.5, MUTED))
             y += ROW_H
         body.append(f'<line x1="{LABEL_W}" y1="{top + 2}" x2="{LABEL_W}" y2="{y - 2}" stroke="{GRID}" stroke-width="1"/>')
         y += 14
-    body.append(text(0, y + 8, "Lower is better. Each panel has its own scale and unit.", 11.5, MUTED))
+    body.append(text(0, y + 8, "Lower is better. Each panel has its own scale and unit. Apple M4 Pro.", 11.5, MUTED))
     write(post, "atomic-vs-mutex.svg", svg(W, y + 18, body,
           "Atomic versus mutex increment cost in Go and C++"))
 

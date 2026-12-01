@@ -171,7 +171,7 @@
   <div class="post-header">
     <h1 class="post-title">{{ .Title }}</h1>
     <div class="post-date">
-      {{ .Date.Format "January 2, 2006" }}{{ if gt .WordCount 200 }} · {{ .ReadingTime }} minute read{{ end }}
+      {{ .Date.Format "January 2, 2006" }}{{ if and .Params.lastmod (gt .Lastmod .Date) }} · updated {{ .Lastmod.Format "January 2, 2006" }}{{ end }}{{ if gt .WordCount 200 }} · {{ .ReadingTime }} minute read{{ end }}
     </div>
     {{ with .Params.tags }}
     <div class="post-tags">{{ range $i, $t := . }}{{ if $i }}, {{ end }}{{ $t }}{{ end }}</div>

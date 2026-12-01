@@ -1,6 +1,7 @@
 ---
 title: "CPU Cache: What Every Programmer Should Know"
 date: 2025-11-05
+lastmod: 2026-12-01
 draft: false
 description: "A deep dive into CPU caches, cache coherence, virtual memory, and NUMA. With benchmarks showing why your code might be 10x slower than it should be."
 tags: ["performance", "systems", "hardware"]
@@ -55,6 +56,7 @@ This is why sequential access is fast:
 
 ```cpp
 // C++: Sequential vs Random Access
+#include <algorithm>
 #include <vector>
 #include <random>
 #include <chrono>
@@ -83,6 +85,7 @@ int main() {
         sum += arr[i];  // Predictable, prefetcher-friendly
     }
     auto seq_time = std::chrono::high_resolution_clock::now() - start;
+    volatile int64_t sink = sum;  // use the result, or -O2 deletes the loop
 
     // Random access
     sum = 0;
@@ -91,6 +94,7 @@ int main() {
         sum += arr[indices[i]];  // Unpredictable, cache-hostile
     }
     auto rand_time = std::chrono::high_resolution_clock::now() - start;
+    sink = sum;
 
     std::cout << "Sequential: "
               << std::chrono::duration_cast<std::chrono::milliseconds>(seq_time).count()
@@ -183,6 +187,7 @@ int main() {
         }
     }
     auto row_time = std::chrono::high_resolution_clock::now() - start;
+    volatile int64_t sink = sum;  // use the result, or -O2 deletes the loop
 
     // Column-major: jumping around memory
     sum = 0;
@@ -193,6 +198,7 @@ int main() {
         }
     }
     auto col_time = std::chrono::high_resolution_clock::now() - start;
+    sink = sum;
 
     std::cout << "Row-major:    "
               << std::chrono::duration_cast<std::chrono::milliseconds>(row_time).count()
@@ -212,7 +218,7 @@ Column-major: 1842 ms
 
 Column-major is 7.5x slower. It's the same matrix and the same operation with the two loops swapped.
 
-Each column access jumps 10,000 elements (80 KB), so every single access is a cache miss.
+Each column access lands in a different row, about 80 KB away, so every single access is a cache miss. (A `std::vector` of vectors allocates each row separately, so the rows aren't one contiguous block, but each row is still contiguous and the effect is the same.)
 
 ### Why are linked lists 10x slower than vectors?
 
@@ -244,6 +250,7 @@ int main() {
         sum += val;
     }
     auto vec_time = std::chrono::high_resolution_clock::now() - start;
+    volatile int64_t sink = sum;  // use the result, or -O2 deletes the loop
 
     // Sum list
     sum = 0;
@@ -252,6 +259,7 @@ int main() {
         sum += val;
     }
     auto lst_time = std::chrono::high_resolution_clock::now() - start;
+    sink = sum;
 
     std::cout << "Vector: "
               << std::chrono::duration_cast<std::chrono::milliseconds>(vec_time).count()
@@ -269,9 +277,9 @@ Vector: 8 ms
 List:   87 ms
 ```
 
-The linked list is 10x slower. Each node is a pointer chase, and each pointer chase is a cache miss.
+The linked list is 10x slower. Each node is a pointer chase, and a pointer chase can be a cache miss. This list was built in one go, so its nodes sit close together. A list that has seen inserts and deletes for a while is scattered across the heap and does worse.
 
-This is why Bjarne Stroustrup says: _"Vector is almost always the best choice."_
+This is why Bjarne Stroustrup's [recommendation](https://isocpp.org/blog/2014/06/stroustrup-lists) is to "use std::vector by default".
 
 ## Why are my "independent" variables slow?
 
@@ -287,12 +295,12 @@ var counters Counters
 
 // Goroutine 1
 for i := 0; i < 1_000_000; i++ {
-    counters.a++
+    atomic.AddInt64(&counters.a, 1)
 }
 
 // Goroutine 2
 for i := 0; i < 1_000_000; i++ {
-    counters.b++
+    atomic.AddInt64(&counters.b, 1)
 }
 ```
 
@@ -324,16 +332,19 @@ type CountersPadded struct {
 }
 ```
 
-Now `a` and `b` are on different cache lines, and the ping-pong stops.
+Now `a` and `b` are on different cache lines, and the ping-pong stops. On Apple M-series the line is 128 bytes, so the padding there has to be `[120]byte`.
 
-Benchmark results:
+I ran this on an Apple M4 Pro with Go 1.26.5. One op is the two goroutines above running to completion, 1,000,000 atomic increments each:
 
 ```text
-BenchmarkFalseSharing-8        1000    45,000 ns/op
-BenchmarkPadded-8              1000     7,000 ns/op
+BenchmarkFalseSharing-14     132    9054850 ns/op
+BenchmarkPadded56-14         290    4154331 ns/op
+BenchmarkPadded120-14        646    1853430 ns/op
 ```
 
-Padding makes it 6.4x faster. The logic is the same, and the memory layout is the only difference.
+With a full 128-byte line of padding it is 4.9x faster. The 56-byte version only gets about halfway there on this machine, because 64 bytes is half a line. The logic is the same, and the memory layout is the only difference.
+
+With a plain `counters.a++` in place of the atomic add, I measured no difference between the three layouts on this machine. The effect shows up when every increment has to own the cache line, which is what an atomic add does.
 
 ### Full C++ benchmark
 
@@ -471,9 +482,9 @@ Every time a core modifies data that another core has cached, it must:
 3. Wait for acknowledgment
 4. Only then, perform the write
 
-This takes time. On a modern CPU, transitioning a cache line from Shared to Modified can take 40-100 cycles, roughly the same as going to RAM.
+This takes time. On a modern CPU, transitioning a cache line from Shared to Modified can take 40-100 cycles. That's an L3 hit or worse, where an L1 hit costs 4. Intel's [analysis guide for the Core i7](https://cs.uwaterloo.ca/~brecht/servers/docs/intel-perf-analysis-guide.pdf) puts a line that's modified in another core at about 75 cycles.
 
-This is why lock-free doesn't mean wait-free. Even without locks, concurrent writes to nearby memory cause coherence traffic.
+This is why lock-free doesn't mean contention-free. Even without locks, concurrent writes to nearby memory cause coherence traffic.
 
 ## Why are memory addresses fake?
 
@@ -487,7 +498,7 @@ There are three reasons for this:
 
 ### Page tables
 
-Memory is divided into **pages** (typically 4 KB). The OS maintains a **page table** that maps virtual pages to physical frames:
+Memory is divided into **pages** (typically 4 KB, and 16 KB on Apple silicon). The OS maintains a **page table** that maps virtual pages to physical frames:
 
 ![Page Table Translation](static/page-table-translation.svg)
 *Only the page number goes through the page table, and the offset is carried over unchanged.*
@@ -514,15 +525,15 @@ The **Translation Lookaside Buffer** (TLB) caches recent virtual-to-physical tra
 | 0x00401      | 0x89abc        |
 | ...          | ...            |
 
-The TLB holds 32-1024 entries depending on the CPU.
+The TLB has two levels. On recent Intel and AMD cores the first-level data TLB holds 64 to 72 entries, and the second level holds 1,536 to 3,072.
 
-On a TLB hit, translation takes ~1 cycle. On a TLB miss, the CPU does a page walk through 4 levels, which takes ~100-1000 cycles.
+On a TLB hit, translation takes ~1 cycle. When both levels miss, the CPU does a page walk through 4 levels, which takes ~100-1000 cycles.
 
-The TLB is tiny (typically 64-1024 entries) but has a hit rate above 99% for most workloads. That's locality: programs tend to access the same pages repeatedly.
+The TLB is tiny (a few thousand entries at most) but has a hit rate above 99% for most workloads. That's locality: programs tend to access the same pages repeatedly.
 
 ### TLB misses kill performance
 
-Each TLB entry covers one page (4 KB). With 64 entries, you can cover 256 KB of memory with instant translations.
+Each TLB entry covers one page (4 KB). With the 64 first-level entries, you can cover 256 KB of memory with instant translations.
 
 If your working set is larger, or you're jumping around memory randomly, TLB misses add up:
 
@@ -653,7 +664,7 @@ numastat -c
 
 ```cpp
 // numa_aware.cpp
-// Compile: g++ -O2 -lnuma numa_aware.cpp -o numa_aware
+// Compile: g++ -O2 numa_aware.cpp -lnuma -o numa_aware
 
 #include <numa.h>
 #include <sched.h>
@@ -672,6 +683,11 @@ void benchmark_local() {
     int64_t* arr = static_cast<int64_t*>(
         numa_alloc_onnode(SIZE * sizeof(int64_t), 0)
     );
+
+    // Write first, so the pages really get allocated on node 0
+    for (size_t i = 0; i < SIZE; ++i) {
+        arr[i] = i;
+    }
 
     // Access (same node)
     auto start = std::chrono::high_resolution_clock::now();
@@ -696,6 +712,11 @@ void benchmark_remote() {
     int64_t* arr = static_cast<int64_t*>(
         numa_alloc_onnode(SIZE * sizeof(int64_t), 1)
     );
+
+    // Write first, so the pages really get allocated on node 1
+    for (size_t i = 0; i < SIZE; ++i) {
+        arr[i] = i;
+    }
 
     // Access (cross-node)
     auto start = std::chrono::high_resolution_clock::now();
@@ -730,8 +751,8 @@ Output on a 2-socket system:
 ```text
 NUMA nodes: 2
 
-Local access:  89 ms
-Remote access: 134 ms
+Local access:  89 ms (sum=4999999950000000)
+Remote access: 134 ms (sum=4999999950000000)
 ```
 
 Remote memory access is 50% slower. For memory-bound workloads, this adds up fast.
@@ -764,7 +785,7 @@ void worker(ThreadData& data, int node) {
 
 In Go you have less control, because the runtime moves goroutines between threads. You can still:
 
-1. Use `GOMAXPROCS` to limit to one NUMA node's cores
+1. Start the process under `numactl --cpunodebind` so it only runs on one NUMA node's cores (the runtime sizes `GOMAXPROCS` from the CPU affinity mask)
 2. Structure data to minimize cross-node access
 3. Use worker pools where each worker owns its data
 
@@ -891,7 +912,7 @@ struct OptimalOrder {
 
 Before the full benchmark, here are the four measurements from the sections above side by side.
 
-![Four benchmarks from this post where the cache-friendly version is 6x to 50x faster](static/chart-access-patterns.svg)
+![Four benchmarks from this post where the cache-friendly version is 5x to 50x faster](static/chart-access-patterns.svg)
 *Blue is the cache-friendly version, orange is the same work with a worse layout or access order.*
 
 Notice that none of the slow versions does more work. Each one only touches memory in an order the cache and the prefetcher can't help with.
@@ -904,6 +925,7 @@ Notice that none of the slow versions does more work. Each one only touches memo
 // cache_benchmark.cpp
 // Compile: g++ -std=c++17 -O2 -pthread cache_benchmark.cpp -o cache_benchmark
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <iostream>
@@ -962,12 +984,14 @@ auto bench_access_pattern() {
     auto start = std::chrono::high_resolution_clock::now();
     for (size_t i = 0; i < N; ++i) sum += arr[i];
     auto seq_time = std::chrono::high_resolution_clock::now() - start;
+    volatile int64_t sink = sum;  // use the result, or -O2 deletes the loop
 
     // Random
     sum = 0;
     start = std::chrono::high_resolution_clock::now();
     for (size_t i = 0; i < N; ++i) sum += arr[indices[i]];
     auto rand_time = std::chrono::high_resolution_clock::now() - start;
+    sink = sum;
 
     return std::make_pair(seq_time, rand_time);
 }
@@ -985,6 +1009,7 @@ auto bench_matrix_traversal() {
         for (size_t j = 0; j < SIZE; ++j)
             sum += matrix[i][j];
     auto row_time = std::chrono::high_resolution_clock::now() - start;
+    volatile int64_t sink = sum;
 
     // Column-major
     sum = 0;
@@ -993,6 +1018,7 @@ auto bench_matrix_traversal() {
         for (size_t i = 0; i < SIZE; ++i)
             sum += matrix[i][j];
     auto col_time = std::chrono::high_resolution_clock::now() - start;
+    sink = sum;
 
     return std::make_pair(row_time, col_time);
 }
@@ -1054,7 +1080,6 @@ package main
 
 import (
     "fmt"
-    "math/rand"
     "sync"
     "sync/atomic"
     "time"
@@ -1099,15 +1124,23 @@ func main() {
 }
 ```
 
-The patterns and the speedups are the same, because the hardware doesn't care what language you use.
+This one only covers false sharing. On an Apple M4 Pro with Go 1.26.5 it prints:
+
+```text
+False sharing: 77.935542ms
+With padding:  17.900125ms
+Speedup:       4.35x
+```
+
+The pattern is the same as in C++, because the hardware doesn't care what language you use.
 
 ## Limitations and caveats
 
 A few things this article doesn't cover:
 
-- ARM is different. Apple M-series chips have 128-byte cache lines, not 64. The principles are the same, but padding sizes differ.
+- ARM is different. Apple M-series chips have 128-byte cache lines, not 64, and 16 KB pages, not 4 KB. The principles are the same, but padding sizes and TLB reach differ.
 - Benchmarks vary. The numbers here are from an Intel i7. AMD, ARM, and different generations will show different ratios, so expect the same patterns with different multipliers.
-- Modern compilers can sometimes reorder struct fields or vectorize loops. `-O2` vs `-O0` can change whether cache effects are visible.
+- C, C++ and Go compilers keep struct fields in the order you declare them, so the layout is up to you. They do vectorize loops, and they delete loops whose result is never used. `-O2` vs `-O0` can change whether cache effects are visible.
 - NUMA benchmarks assume the OS doesn't migrate your thread mid-run. In practice, it might.
 - Hardware prefetchers have stride limits. Very long strides or complex patterns won't be detected.
 
@@ -1122,5 +1155,5 @@ If you want to measure these effects on your own hardware, compile with `-O2 -fn
 - [MESI Protocol - Wikipedia](https://en.wikipedia.org/wiki/MESI_protocol)
 - [NUMA Overview - ACM Queue](https://queue.acm.org/detail.cfm?id=2513149)
 - [TLB in Paging - GeeksforGeeks](https://www.geeksforgeeks.org/translation-lookaside-buffer-tlb-in-paging/)
-- [Go 101: Cache Lines](https://g4s8.wtf/posts/go-cashlines/)
+- [A few notes on cache lines in Go](https://g4s8.wtf/posts/go-cashlines/)
 - [100 Go Mistakes: False Sharing](https://100go.co/92-false-sharing/)

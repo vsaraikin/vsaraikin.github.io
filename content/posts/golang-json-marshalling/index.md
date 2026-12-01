@@ -1,14 +1,15 @@
 ---
 title: "Go JSON Performance Showdown: Benchmarking the Fastest Libraries"
 date: 2025-10-08
+lastmod: 2026-12-01
 draft: false
-description: "A comprehensive benchmark comparison of 8 high-performance JSON libraries for Go: from standard library to SIMD-accelerated parsers."
+description: "A benchmark comparison of 7 JSON libraries for Go, from the standard library to code generation and parse-only parsers, plus a look at why they are fast."
 tags: ["go", "performance", "benchmarks"]
 ---
 
 JSON serialization is everywhere in Go: REST APIs, config files, data pipelines, message queues. For most applications, `encoding/json` from the standard library works fine. But when you're processing millions of requests per second or dealing with large payloads, JSON becomes a bottleneck.
 
-I benchmarked 8 of the fastest JSON libraries for Go. This post explains why they're fast and shows the numbers, so you can pick one for your use case.
+This post covers 8 of the fastest JSON libraries for Go and benchmarks 7 of them. simdjson-go needs an x86 CPU with AVX2, so it doesn't run on the Apple Silicon machine I used. The post explains why these libraries are fast and shows the numbers, so you can pick one for your use case.
 
 ## The contenders
 
@@ -21,13 +22,13 @@ I benchmarked 8 of the fastest JSON libraries for Go. This post explains why the
 | **[segmentio](https://github.com/segmentio/encoding)**  | Reflection       | Clean API, high performance                   |
 | **[easyjson](https://github.com/mailru/easyjson)**      | Code Generation  | Pre-generated marshaling code                 |
 | **[fastjson](https://github.com/valyala/fastjson)**     | Parse-only       | Zero-allocation parser, no structs            |
-| **[simdjson-go](https://github.com/minio/simdjson-go)** | Parse-only       | SIMD-accelerated parsing (port of simdjson)   |
+| **[simdjson-go](https://github.com/minio/simdjson-go)** | Parse-only       | SIMD-accelerated parsing (port of simdjson), amd64 only |
 
 ## Why are they fast?
 
 ### 1. Code generation (easyjson)
 
-Instead of using reflection at runtime, `easyjson` generates specialized `MarshalJSON` and `UnmarshalJSON` methods for your structs at compile time.
+Instead of using reflection at runtime, `easyjson` generates specialized `MarshalJSON` and `UnmarshalJSON` methods for your structs ahead of time. You run the generator before the build and commit its output.
 
 The standard library approach:
 
@@ -41,7 +42,7 @@ The easyjson approach:
 ```go
 // Pre-generated code, no reflection
 func (u *User) MarshalJSON() ([]byte, error) {
-    // Hand-optimized code specific to User struct
+    // Generated code specific to User struct
 }
 ```
 
@@ -53,6 +54,8 @@ By default, code processes 1 byte at a time. With SIMD it processes 16-32 bytes 
 
 When scanning for escape characters (`"`, `\`, etc.) or validating UTF-8, SIMD does 16 comparisons in one CPU instruction.
 
+The JIT is amd64 only. On arm64, sonic v1.14.1 (the version benchmarked here) runs its encoder in an interpreter and uses a non-JIT decoder. It still calls NEON assembly for the low-level routines, and it needs Go 1.20 to 1.25 to do so. On other Go versions it falls back to `encoding/json`.
+
 ### 3. Optimized reflection (go-json, jsoniter, segmentio)
 
 These libraries still use reflection but optimize the common paths:
@@ -60,7 +63,7 @@ These libraries still use reflection but optimize the common paths:
 - Type caching: reflection metadata is cached per type
 - Inline fast paths: special cases for primitive types (int, string, bool)
 - Fewer allocations: buffers are reused and intermediate copies avoided
-- Optimized string escaping: hand-tuned assembly for common operations
+- Fast string handling: go-json and jsoniter are pure Go and use lookup tables for escaping. segmentio calls assembly helpers from `segmentio/asm` for things like key lookup and base64
 
 go-json (goccy):
 
@@ -74,8 +77,9 @@ jsoniter:
 
 ```go
 // Configurable performance modes
-var json = jsoniter.ConfigFastest  // skip some validation
-var json = jsoniter.ConfigCompatibleWithStandardLibrary // safer
+// Pick one
+var json = jsoniter.ConfigFastest // no HTML escaping, floats rounded to 6 digits
+var json = jsoniter.ConfigCompatibleWithStandardLibrary // same output as encoding/json
 ```
 
 ### 4. Parse-only libraries (fastjson, simdjson-go)
@@ -99,9 +103,10 @@ simdjson-go:
 
 - Port of the C++ simdjson library
 - Uses SIMD for parallel byte scanning
-- Parses at gigabytes per second
+- Its README reports gigabytes per second
+- Requires AVX2 and CLMUL, so amd64 only. On arm64 `simdjson.Parse` returns an "Unsupported platform" error
 
-You get the best reading performance, but no struct marshaling.
+You get fast reads, but no struct marshaling.
 
 ## Benchmark results
 
@@ -112,6 +117,8 @@ I ran the benchmarks on three struct types:
 3. Complex: deeply nested with relationships
 
 Test environment: Apple M4 Pro, Go 1.25.1, `-benchtime=2s`
+
+Two things follow from running on arm64. simdjson-go is not in the tables because it can't parse anything here. The sonic rows measure its arm64 path, without the JIT.
 
 easyjson generates code per struct, so for the slices the benchmark uses a small helper (`easyjson_slice.go`) that does what easyjson's generated slice code would do. Every library gets the same payload.
 

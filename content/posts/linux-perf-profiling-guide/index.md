@@ -1,6 +1,7 @@
 ---
 title: "Linux perf: The Swiss Army Knife of Performance Analysis"
 date: 2025-11-19
+lastmod: 2026-12-01
 draft: false
 description: "A practical guide to Linux perf: CPU profiling, hardware counters, flame graphs, and finding performance bottlenecks."
 tags: ["linux", "performance", "profiling"]
@@ -65,11 +66,11 @@ $ perf stat ./my_program
 
           1,542.31 msec task-clock                #    0.998 CPUs utilized
                 42      context-switches          #   27.232 /sec
-                 3      cpu-migrations            #    1.946 /sec
+                 3      cpu-migrations            #    1.945 /sec
             12,847      page-faults               #    8.330 K/sec
-     5,124,891,234      cycles                    #    3.324 GHz
+     5,124,891,234      cycles                    #    3.323 GHz
      8,847,291,847      instructions              #    1.73  insn per cycle
-     1,284,729,184      branches                  #  833.004 M/sec
+     1,284,729,184      branches                  #  832.990 M/sec
         12,847,291      branch-misses             #    1.00% of all branches
 
        1.545892341 seconds time elapsed
@@ -113,7 +114,7 @@ $ perf stat -e cache-references,cache-misses ./sequential_access
        8,472,918      cache-misses              #    0.95% of all cache refs
 ```
 
-A 31% cache miss rate against 0.95%: that's your bottleneck.
+A 32% cache miss rate against 0.95%: that's your bottleneck.
 
 ## CPU profiling: perf record + perf report
 
@@ -173,8 +174,8 @@ perf record -C 0,1 ./program
 - Overhead: percentage of samples in this function
 - Self: time in the function itself (not children)
 - Children: time in this function + everything it calls
-- `-`: expandable call tree
-- `+`: collapsed call tree
+- `-`: an expanded node (Enter folds it)
+- `+`: a collapsed node (Enter unfolds it)
 
 ### Useful perf report options
 
@@ -182,11 +183,14 @@ perf record -C 0,1 ./program
 # Sort by self time (not children)
 perf report --no-children
 
-# Show source code annotations
+# Print a plain-text report instead of the interactive UI
 perf report --stdio
 
-# Filter by symbol
+# Sort by symbol
 perf report -s symbol
+
+# Only show one symbol
+perf report --symbols=process_data
 
 # Show specific columns
 perf report --fields=overhead,symbol
@@ -379,7 +383,7 @@ Profile cache misses:
 $ perf stat -e cache-references,cache-misses ./program
 
     847,291,847      cache-references
-    284,729,184      cache-misses    # 33.61%
+    284,729,184      cache-misses    # 33.60%
 ```
 
 Find where they happen:
