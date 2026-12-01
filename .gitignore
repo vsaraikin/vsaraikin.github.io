@@ -2,6 +2,7 @@
 .vscode
 CLAUDE.md
 *.txt
+!static/robots.txt
 
 # Hugo
 public/
