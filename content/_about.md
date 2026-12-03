@@ -4,7 +4,7 @@ title: "About"
 
 Hey!
 
-I am Vova, a backend engineer & quantitative developer. I am passionate about algorithmic trading and backend applications with Go and Python. Based in Warsaw, Poland.
+I am Vova, a backend engineer & quantitative developer. I am passionate about algorithmic trading and backend applications. Based in Warsaw, Poland.
 
 Previously, I have completed my bachelor's degree in Economics at Belarusian State University and master's in Computer Science at Moscow Institute of Physics and Technology.
 
