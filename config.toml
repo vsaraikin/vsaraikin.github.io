@@ -8,6 +8,12 @@ enableRobotsTXT = false
   author = "Vladimir Saraikin"
   description = "Backend engineer & quantitative developer passionate about algorithmic trading"
 
+[markup.highlight]
+  noClasses = false
+  codeFences = true
+  guessSyntax = false
+  tabWidth = 4
+
 [markup.tableOfContents]
   startLevel = 2
   endLevel = 3

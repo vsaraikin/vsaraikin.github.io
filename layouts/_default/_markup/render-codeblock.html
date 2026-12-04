@@ -1,0 +1,12 @@
+{{- $lang := .Type | default "text" -}}
+{{- $plain := in (slice "text" "txt" "plaintext" "plain" "output") $lang -}}
+{{- $label := cond $plain "" $lang -}}
+{{- $names := dict "cpp" "C++" "c" "C" "go" "Go" "python" "Python" "py" "Python" "bash" "Bash" "sh" "Shell" "shell" "Shell" "rust" "Rust" "javascript" "JavaScript" "js" "JavaScript" "typescript" "TypeScript" "ts" "TypeScript" "sql" "SQL" "yaml" "YAML" "json" "JSON" "toml" "TOML" "asm" "Assembly" "nasm" "Assembly" "java" "Java" "makefile" "Makefile" "dockerfile" "Dockerfile" "diff" "Diff" "ini" "INI" "solidity" "Solidity" -}}
+{{- with index $names $lang }}{{ $label = . }}{{ end -}}
+<div class="code-block{{ if $plain }} code-block--plain{{ end }}">
+  <div class="code-head">
+    <span class="code-lang">{{ $label }}</span>
+    <button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button>
+  </div>
+  {{- transform.Highlight .Inner $lang .Options -}}
+</div>
