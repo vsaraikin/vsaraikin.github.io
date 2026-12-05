@@ -46,12 +46,6 @@ You can't read a single byte from memory.
 
 When you access address `0x1000`, the CPU fetches the entire **cache line** around that byte: 64 bytes on x86 (128 bytes on Apple M-series).
 
-```text
-Memory Address:     0x1000  0x1001  0x1002  ...  0x103F
-                    ├───────────────────────────────────┤
-                              64-byte cache line
-```
-
 This is why sequential access is fast:
 
 ```cpp
@@ -136,32 +130,15 @@ This is why:
 - Linked lists are slow (unpredictable jumps)
 - Binary trees are slow (random-ish access)
 
-```text
-Sequential traversal:
-Address: 0 → 64 → 128 → 192 → 256
-Prefetcher: "I see a pattern!" → Prefetches ahead
-Result: ~1 ns per access
-
-Linked list traversal:
-Address: 0 → 4096 → 128 → 8192 → 512
-Prefetcher: "???" → Can't predict
-Result: ~50-100 ns per access
-```
+![Sequential traversal visits addresses 0, 64, 128, 192, 256 at about 1 ns per access; linked list traversal jumps 0, 4096, 128, 8192, 512 at about 50-100 ns per access](static/prefetcher-patterns.svg)
+*Evenly spaced addresses let the prefetcher fetch ahead, while the linked list's jumps give it nothing to predict.*
 
 ### Why is column iteration 7x slower?
 
 C and C++ store 2D arrays in **row-major** order. Row 0 is contiguous in memory, then row 1, etc.
 
-```text
-Logical view:           Memory layout:
-┌───┬───┬───┐
-│ 0 │ 1 │ 2 │  Row 0    [0][1][2][3][4][5][6][7][8]
-├───┼───┼───┤            ─────── ─────── ───────
-│ 3 │ 4 │ 5 │  Row 1     Row 0   Row 1   Row 2
-├───┼───┼───┤
-│ 6 │ 7 │ 8 │  Row 2
-└───┴───┴───┘
-```
+![A 3x3 matrix with elements 0 to 8 and the same elements laid out in memory as one run: row 0, then row 1, then row 2](static/row-major-layout.svg)
+*Each row sits contiguously in memory, so walking a column jumps a whole row ahead on every step.*
 
 Iterating by rows is cache-friendly, and iterating by columns isn't:
 
@@ -308,16 +285,8 @@ They're accessing different variables, with no data race and no shared state, an
 
 The reason is that both `a` and `b` fit in the same 64-byte cache line:
 
-```text
-Cache Line (64 bytes):
-┌────────┬────────┬──────────────────────────────────────────┐
-│   a    │   b    │              padding...                  │
-│ 8 bytes│ 8 bytes│              48 bytes                    │
-└────────┴────────┴──────────────────────────────────────────┘
-    ↑         ↑
-  Core 1    Core 2
-  writes    writes
-```
+![One 64-byte cache line holding a (8 bytes), b (8 bytes) and 48 more bytes; Core 1 writes a and Core 2 writes b](static/false-sharing-line.svg)
+*a and b sit in the same cache line, so every write by one core invalidates the other core's copy of the whole line.*
 
 When Core 1 writes to `a`, the cache coherence protocol invalidates Core 2's copy of the entire cache line. Core 2 must re-fetch. Then Core 2 writes to `b`, invalidating Core 1's copy. The line ping-pongs between the two cores for as long as the loops run.
 

@@ -29,13 +29,8 @@ This line is three operations:
 
 If two goroutines do this simultaneously:
 
-```text
-Goroutine 1:  READ(0)  →  ADD(1)  →  WRITE(1)
-Goroutine 2:       READ(0)  →  ADD(1)  →  WRITE(1)
-
-Expected: 2
-Actual: 1  ← Lost update!
-```
+![Two goroutines each run READ(0), ADD(1), WRITE(1); the second reads before the first writes, so the counter ends at 1 instead of 2](static/lost-update.svg)
+*Goroutine 2 reads 0 before goroutine 1 writes, so both writes store 1.*
 
 Both read 0 and both write 1, so one increment is lost.
 

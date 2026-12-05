@@ -229,6 +229,7 @@ Flame graphs are the best way to visualize profiling data. The x-axis is the pro
 Here's what a CPU flame graph looks like in practice. This one profiles a bash workload:
 
 ![CPU Flame Graph example from perf profiling](static/cpu-flamegraph.png)
+*Each box is a function, and its width is the share of samples spent in it and the functions it calls.*
 
 Each box is a function. The wider it is, the more CPU samples it appeared in. You read from bottom (entry point) up (leaf functions). Towers of boxes show deep call chains, and plateaus show where the time is spent.
 
@@ -473,22 +474,16 @@ perf top -a                          # Live all CPUs
 
 ## Cheatsheet
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│ Task                        │ Command                          │
-├─────────────────────────────┼──────────────────────────────────┤
-│ Quick CPU stats             │ perf stat ./program              │
-│ Where is CPU time spent?    │ perf record -g ./program         │
-│                             │ perf report                      │
-│ Cache miss analysis         │ perf stat -e cache-misses ./prog │
-│ Where are cache misses?     │ perf record -e cache-misses -g   │
-│ Branch prediction issues    │ perf stat -e branch-misses ./pr  │
-│ Generate flame graph        │ perf script | stackcollapse |    │
-│                             │ flamegraph.pl > out.svg          │
-│ Real-time monitoring        │ perf top -p PID                  │
-│ Trace syscalls              │ perf trace ./program             │
-└─────────────────────────────┴──────────────────────────────────┘
-```
+| Task | Command |
+|------|---------|
+| Quick CPU stats | `perf stat ./program` |
+| Where is CPU time spent? | `perf record -g ./program`, then `perf report` |
+| Cache miss analysis | `perf stat -e cache-misses ./program` |
+| Where are cache misses? | `perf record -e cache-misses -g` |
+| Branch prediction issues | `perf stat -e branch-misses ./program` |
+| Generate flame graph | `perf script \| stackcollapse-perf.pl \| flamegraph.pl > out.svg` |
+| Real-time monitoring | `perf top -p PID` |
+| Trace syscalls | `perf trace ./program` |
 
 ## References
 

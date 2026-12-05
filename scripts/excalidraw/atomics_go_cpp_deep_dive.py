@@ -96,8 +96,28 @@ def arm_ll_sc():
     save(d, "arm-ll-sc-atomic")
 
 
+def lost_update():
+    d = Diagram()
+    steps = ("READ(0)", "ADD(1)", "WRITE(1)")
+    w, gap, shift = 130, 60, 95
+    for g, (name, y) in enumerate((("Goroutine 1", 0), ("Goroutine 2", 110))):
+        d.text(name, 0, y + 20)
+        x0 = 170 + g * shift
+        prev = None
+        for k, step in enumerate(steps):
+            n = d.box(step, x0 + k * (w + gap), y, w=w, h=64,
+                      fill={0: "yellow", 2: "red"}.get(k), id=f"g{g}s{k}")
+            if prev:
+                d.arrow(prev, n)
+            prev = n
+    d.arrow((170, 225), (930, 225), "time", color="gray", label_at=(860, 235))
+    d.text("Expected: 2", 170, 285)
+    d.text("Actual: 1, one update is lost", 170, 325, color="red")
+    save(d, "lost-update")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     print("Excalidraw diagrams:")
-    for f in (x86_lock, arm_ll_sc):
+    for f in (x86_lock, arm_ll_sc, lost_update):
         f()

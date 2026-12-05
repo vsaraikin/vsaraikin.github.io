@@ -186,9 +186,190 @@ def solana_architecture():
     save(d, "solana-architecture")
 
 
+def account_fields():
+    d = Diagram()
+    rows = [("address", "32 bytes", "public key, like a file path"),
+            ("lamports", "u64", "SOL balance"),
+            ("data", "[u8]", "arbitrary bytes"),
+            ("owner", "Pubkey", "program that controls it"),
+            ("executable", "bool", "is this code?"),
+            ("rent_epoch", "u64", "deprecated")]
+    nodes = []
+    for i, (name, typ, what) in enumerate(rows):
+        y = i * 80 + (30 if i else 0)
+        nodes.append(d.box(name, 0, y, w=180, h=60, fill="yellow" if i == 0 else None,
+                           min_pad=(20, 14), id=f"f{i}"))
+        d.text(typ, 245, y + 17)
+        d.text(what, 375, y + 17, color="gray")
+    d.group("Account", nodes, padding=24)
+    save(d, "account-fields")
+
+
+def token_account_layout():
+    d = Diagram()
+    cells = [("mint", "32 bytes", 160, None), ("owner", "32 bytes", 160, None),
+             ("amount", "8 bytes", 130, "yellow"), ("delegate", "36 bytes", 160, None),
+             ("state", "1 byte", 100, None), ("3 more\nfields", "56 bytes", 150, "gray")]
+    x = 0
+    for i, (name, size, w, fill) in enumerate(cells):
+        d.box(name, x, 0, w=w, h=80, fill=fill, min_pad=(16, 14), id=f"c{i}")
+        d.text(size, x + w / 2, 115, anchor="center", align="center")
+        x += w
+    d.arrow((0, 160), (x, 160), head="", color="gray", width=1)
+    d.text("165 bytes of account data", x / 2, 190, anchor="center", align="center", color="gray")
+    save(d, "token-account-layout")
+
+
+def instruction_transfer_sol():
+    d = Diagram()
+    fields = [("program_id", "which program to call", 0),
+              ("accounts", "list of accounts to pass", 170),
+              ("data", "bytes telling the\nprogram what to do", 370)]
+    f = {}
+    for name, what, y in fields:
+        f[name] = d.box(name, 0, y, w=180, h=60, min_pad=(20, 14), id=name)
+        d.text(what, 0, y + 72, color="gray")
+    sp = d.box("System Program\n(1111...1111)", 330, -12, w=280, h=84, fill="blue")
+    a = d.box("Alice\nis_signer: true\nis_writable: true", 330, 140, w=220, h=120, fill="yellow")
+    b = d.box("Bob\nis_signer: false\nis_writable: true", 580, 140, w=220, h=120, fill="yellow")
+    t = d.box("2, 0, 0, 0", 330, 370, w=160, h=60, min_pad=(20, 14))
+    amt = d.box("64, 66, 15, 0, 0, 0, 0, 0", 510, 370, w=290, h=60, min_pad=(20, 14))
+    d.text("instruction type\n(transfer)", 410, 480, anchor="center", align="center", color="gray")
+    d.text("1M lamports", 655, 468, anchor="center", align="center", color="gray")
+    d.arrow(f["program_id"], sp, from_side="right", to_side="left")
+    d.arrow(f["accounts"], a, from_side="right", to_side="left")
+    d.arrow(f["data"], t, from_side="right", to_side="left")
+    d.text("Example: transfer SOL from Alice to Bob", 0, -80)
+    save(d, "instruction-transfer-sol")
+
+
+def tx_structure():
+    d = Diagram()
+    d.box("signatures: [sig1, sig2, ...]\n64 bytes each", 0, 0, w=440, h=84, fill="yellow")
+    hdr = d.box("header\nnum_required_signatures: 2\nnum_readonly_signed: 0\nnum_readonly_unsigned: 2",
+                0, 180, w=440, h=140)
+    keys = [("Alice", "signer, writable"), ("Bob", "signer, writable"),
+            ("Token Account A", "writable"), ("Token Account B", "writable"),
+            ("Token Program", "read-only"), ("System Program", "read-only")]
+    d.text("account_keys", 0, 352)
+    kn = []
+    for i, (k, flag) in enumerate(keys):
+        fill = "blue" if i >= 4 else None
+        kn.append(d.box(f"{i}  {k}, {flag}", 0, 392 + i * 64, w=440, h=54, fill=fill,
+                        min_pad=(20, 12), id=f"k{i}"))
+    bh = d.box("recent_blockhash\n\"5eykt4UsFv8P8NJdTR...\"", 0, 792, w=440, h=84)
+    d.text("instructions", 560, 352)
+    i1 = d.box("program_id_index: 4\naccount_indices: [2, 3, 0]\ndata: [3, ...]",
+               560, 392, w=330, h=120, id="i1")
+    d.text("Transfer tokens", 560, 522, color="gray")
+    i2 = d.box("program_id_index: 5\naccount_indices: [0, 1]\ndata: [2, ...]",
+               560, 600, w=330, h=120, id="i2")
+    d.text("Transfer SOL", 560, 730, color="gray")
+    d.arrow(i1, kn[4], from_side="left", to_side="right", color="blue")
+    d.arrow(i2, kn[5], from_side="left", to_side="right", color="blue")
+    d.group("message", [hdr, bh, i1, i2] + kn, padding=26)
+    save(d, "tx-structure")
+
+
+def pda_bump():
+    d = Diagram()
+    tries = [("255", "on curve: has a private key, bad", "red", None),
+             ("254", "on curve: has a private key, bad", "red", None),
+             ("253", "off curve: no private key, good", "green", "green")]
+    prev = None
+    for i, (bump, res, color, fill) in enumerate(tries):
+        y = i * 140
+        b = d.box(f"hash(seeds, program_id, {bump})", 0, y, w=380, h=70, fill=fill,
+                  min_pad=(24, 14), id=f"b{i}")
+        d.text(res, 420, y + 22, color=color)
+        if prev:
+            d.arrow(prev, b, "try the next bump", label_at=(205, y - 52), color="gray")
+        prev = b
+    d.text("The first bump that produces an off-curve\naddress is the canonical bump.", 0, 380)
+    save(d, "pda-bump")
+
+
+def pda_runtime_check():
+    d = Diagram()
+    p = d.box("MyProgram (Abc123...)\nwants to modify 8xK2v9bLqNmV5... (PDA)", 110, 0, w=500, h=90, fill="blue")
+    c = d.box("hash([\"vault\", Alice], Abc123..., 253)\n= 8xK2v9b... ?", 110, 190, w=500, h=90)
+    ok = d.box("program can modify\nthis account", 0, 400, w=280, h=90, fill="green")
+    no = d.box("access denied", 440, 400, w=280, h=90, fill="red")
+    d.arrow(p, c, "runtime check", label_at=(380, 122))
+    d.arrow(c, ok, "YES", color="green", from_side="bottom", to_side="top",
+            from_offset=(-110, 0), label_at=(85, 320))
+    d.arrow(c, no, "NO", color="red", from_side="bottom", to_side="top",
+            from_offset=(110, 0), label_at=(600, 320))
+    save(d, "pda-runtime-check")
+
+
+def ata_derivation():
+    d = Diagram()
+    w = d.box("wallet_address\nAlice (7EcDh...)", 0, 0, w=280, h=90, fill="yellow")
+    m = d.box("mint_address\nUSDC (EPjFW...)", 310, 0, w=280, h=90, fill="violet")
+    a = d.box("ata_program\nATokenGPvbdGVxr...", 620, 0, w=280, h=90, fill="blue")
+    f = d.box("find_program_address(\n[Alice, Token Program, USDC],\nATA Program\n)",
+              210, 200, w=480, h=150)
+    o = d.box("Alice's USDC ATA\n9WzDX...", 290, 460, w=320, h=90, fill="yellow")
+    d.arrow(w, f, from_side="bottom", to_side="top", to_offset=(-120, 0))
+    d.arrow(m, f, from_side="bottom", to_side="top")
+    d.arrow(a, f, from_side="bottom", to_side="top", to_offset=(120, 0))
+    d.arrow(f, o, "same inputs, same address", label_at=(470, 385))
+    save(d, "ata-derivation")
+
+
+def raw_tx_bytes():
+    d = Diagram()
+    sections = [
+        ("signatures", "yellow", [
+            ([("01", 70)], "1 signature"),
+            ([("64 bytes: Alice's sig", 300)], None)]),
+        ("header", "gray", [
+            ([("01", 70)], "1 signer required"),
+            ([("00", 70)], "0 read-only signers"),
+            ([("01", 70)], "1 read-only non-signer")]),
+        ("account keys", "blue", [
+            ([("04", 70)], "4 accounts"),
+            ([("32 bytes: Alice wallet", 300)], "index 0, signer, writable"),
+            ([("32 bytes: Alice ATA", 300)], "index 1, writable"),
+            ([("32 bytes: Bob ATA", 300)], "index 2, writable"),
+            ([("32 bytes: Token Program", 300)], "index 3, read-only")]),
+        ("blockhash", "violet", [
+            ([("32 bytes: recent blockhash", 300)], None)]),
+        ("instructions", "green", [
+            ([("01", 70)], "1 instruction"),
+            ([("03", 70)], "program index (Token Program)"),
+            ([("03", 70)], "3 accounts in instruction"),
+            ([("01 02 00", 130)], "account indices"),
+            ([("09", 70)], "data length"),
+            ([("03", 70)], "instruction type (Transfer)"),
+            ([("8 bytes: 100_000_000", 300)], "amount")]),
+    ]
+    x0, rh, y = 170, 56, 0
+    n = 0
+    for title, fill, rows in sections:
+        d.text(title, 0, y + 12)
+        for cells, note in rows:
+            x = x0
+            for label, w in cells:
+                d.box(label, x, y, w=w, h=48, fill=fill, min_pad=(14, 8), id=f"r{n}")
+                n += 1
+                x += w
+            if note:
+                d.text(note, x0 + 330, y + 11, color="gray")
+            y += rh
+        y += 26
+    save(d, "raw-tx-bytes")
+
+
+NEW = (account_fields, token_account_layout, instruction_transfer_sol, tx_structure,
+       pda_bump, pda_runtime_check, ata_derivation, raw_tx_bytes)
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     print("Excalidraw diagrams:")
+    only = set(sys.argv[1:])
     for f in (eth_vs_solana, account_ownership, program_execution, parallel_execution, pda_vault,
-              token_accounts, leader_processing, tx_lifecycle, solana_architecture):
-        f()
+              token_accounts, leader_processing, tx_lifecycle, solana_architecture) + NEW:
+        if not only or f.__name__ in only:
+            f()

@@ -163,8 +163,63 @@ def read_journey():
     save(d, "memory-read-journey")
 
 
+def prefetcher():
+    d = Diagram()
+    w, gap = 110, 60
+    rows = (
+        ("Sequential traversal", ("0", "64", "128", "192", "256"), None,
+         "prefetcher sees the pattern and fetches ahead", "~1 ns per access", "green"),
+        ("Linked list traversal", ("0", "4096", "128", "8192", "512"), "red",
+         "prefetcher can't predict the next address", "~50-100 ns per access", "red"),
+    )
+    for r, (title, addrs, color, note, cost, cost_color) in enumerate(rows):
+        y = r * 260
+        d.text(title, 0, y)
+        prev = None
+        for k, a in enumerate(addrs):
+            n = d.box(a, k * (w + gap), y + 45, w=w, h=64, id=f"r{r}a{k}")
+            if prev:
+                d.arrow(prev, n, color=color)
+            prev = n
+        d.text(note, 0, y + 135)
+        d.text(cost, 0, y + 175, color=cost_color)
+    save(d, "prefetcher-patterns")
+
+
+def row_major():
+    d = Diagram()
+    fills = ("blue", "yellow", "green")
+    c = 70
+    d.text("Logical view", 0, 0)
+    for r in range(3):
+        for k in range(3):
+            d.box(str(r * 3 + k), k * c, 45 + r * c, w=c, h=c, fill=fills[r], id=f"g{r}{k}")
+        d.text(f"Row {r}", 3 * c + 25, 45 + r * c + 22)
+    y = 320
+    d.text("Memory layout", 0, y)
+    for i in range(9):
+        d.box(str(i), i * c, y + 45, w=c, h=c, fill=fills[i // 3], id=f"m{i}")
+    for r in range(3):
+        d.text(f"Row {r}", r * 3 * c + 1.5 * c, y + 45 + c + 25, anchor="center", align="center")
+    save(d, "row-major-layout")
+
+
+def false_sharing():
+    d = Diagram()
+    d.text("Cache line (64 bytes)", 0, 0)
+    a = d.box("a\n8 bytes", 0, 45, w=130, h=80, fill="blue", id="a")
+    b = d.box("b\n8 bytes", 130, 45, w=130, h=80, fill="yellow", id="b")
+    d.box("rest of the line\n48 bytes", 260, 45, w=560, h=80, id="rest")
+    c1 = d.box("Core 1\nwrites a", -80, 250, w=160, h=80, id="c1")
+    c2 = d.box("Core 2\nwrites b", 280, 250, w=160, h=80, id="c2")
+    d.arrow(c1, a, color="blue", from_side="top", to_side="bottom")
+    d.arrow(c2, b, color="red", from_side="top", to_side="bottom")
+    save(d, "false-sharing-line")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     print("Excalidraw diagrams:")
-    for fn in (memory_hierarchy, mesi, page_table, multi_level, numa, read_journey):
+    for fn in (memory_hierarchy, mesi, page_table, multi_level, numa, read_journey,
+               prefetcher, row_major, false_sharing):
         fn()

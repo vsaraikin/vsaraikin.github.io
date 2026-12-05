@@ -30,19 +30,8 @@ Think of Solana as a giant file system. Every piece of data lives in an **accoun
 
 Every account has these fields:
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                         Account                             │
-├─────────────────────────────────────────────────────────────┤
-│  Address (Public Key)     32 bytes                          │
-│  ─────────────────────────────────────────────────────────  │
-│  lamports                 u64        (SOL balance)          │
-│  data                     [u8]       (arbitrary bytes)      │
-│  owner                    Pubkey     (program that controls)│
-│  executable               bool       (is this code?)        │
-│  rent_epoch               u64        (deprecated)           │
-└─────────────────────────────────────────────────────────────┘
-```
+![Account fields: address (32 bytes), lamports (u64), data ([u8]), owner (Pubkey), executable (bool) and rent_epoch (u64)](static/account-fields.svg)
+*The address identifies the account, and the five fields below it hold its balance, bytes, owner program and flags.*
 
 ### Address (public key)
 
@@ -119,17 +108,13 @@ solana rent 165
 
 Your wallet is a System Account, owned by the **System Program**.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  System Account (Wallet)                                    │
-├─────────────────────────────────────────────────────────────┤
-│  address:     7EcDhSYGxXyscszYEp35KHN8sQWD8zAqKJBJRc2n2Kqq  │
-│  lamports:    5_000_000_000 (5 SOL)                         │
-│  data:        [] (empty)                                    │
-│  owner:       11111111111111111111111111111111 (System)     │
-│  executable:  false                                         │
-└─────────────────────────────────────────────────────────────┘
-```
+| Field      | Value                                                 |
+| ---------- | ----------------------------------------------------- |
+| address    | `7EcDhSYGxXyscszYEp35KHN8sQWD8zAqKJBJRc2n2Kqq`        |
+| lamports   | 5_000_000_000 (5 SOL)                                 |
+| data       | `[]` (empty)                                          |
+| owner      | `11111111111111111111111111111111` (System Program)   |
+| executable | false                                                 |
 
 The System Program handles:
 
@@ -141,17 +126,13 @@ The System Program handles:
 
 Programs (smart contracts) are executable accounts.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  Program Account                                            │
-├─────────────────────────────────────────────────────────────┤
-│  address:     TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
-│  lamports:    240_230_698                                   │
-│  data:        [address of program data account]  ← 36 bytes │
-│  owner:       BPFLoaderUpgradeab1e11111111111111111111111   │
-│  executable:  true  ← This makes it a program               │
-└─────────────────────────────────────────────────────────────┘
-```
+| Field      | Value                                              |
+| ---------- | -------------------------------------------------- |
+| address    | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`      |
+| lamports   | 240_230_698                                        |
+| data       | address of the program data account (36 bytes)     |
+| owner      | `BPFLoaderUpgradeab1e11111111111111111111111`      |
+| executable | true (this makes it a program)                     |
 
 Programs are owned by a **Loader** program (BPFLoader). The loader verifies and executes the bytecode. With the upgradeable loader, which the Token Program uses, the program account holds only a pointer to a separate program data account, and the ELF bytecode lives there.
 
@@ -159,43 +140,37 @@ Programs are owned by a **Loader** program (BPFLoader). The loader verifies and 
 
 Programs store their state in separate data accounts.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  Token Account (holds your USDC balance)                    │
-├─────────────────────────────────────────────────────────────┤
-│  address:     9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM  │
-│  lamports:    1_488_440 (rent exempt)                       │
-│  data:        [mint, owner, amount, ...]  ← 165 bytes       │
-│  owner:       TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
-│  executable:  false                                         │
-└─────────────────────────────────────────────────────────────┘
+This is a token account that holds your USDC balance:
 
-Token Account Data Layout:
-┌──────────┬──────────┬─────────┬──────────┬────────┬─────────────────┐
-│  mint    │  owner   │ amount  │ delegate │ state  │ ... (3 more)    │
-│ 32 bytes │ 32 bytes │ 8 bytes │ 36 bytes │ 1 byte │ 56 bytes        │
-└──────────┴──────────┴─────────┴──────────┴────────┴─────────────────┘
-```
+| Field      | Value                                          |
+| ---------- | ---------------------------------------------- |
+| address    | `9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM` |
+| lamports   | 1_488_440 (rent exempt)                        |
+| data       | `[mint, owner, amount, ...]`, 165 bytes        |
+| owner      | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`  |
+| executable | false                                          |
+
+![Token account data layout: mint 32 bytes, owner 32 bytes, amount 8 bytes, delegate 36 bytes, state 1 byte, and 3 more fields in 56 bytes](static/token-account-layout.svg)
+*The 165 data bytes start with the mint and owner keys, and the balance sits in the 8-byte amount field right after them.*
 
 ### 4. Mint accounts
 
 A Mint is a token type (like USDC or a memecoin).
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  Mint Account (USDC)                                        │
-├─────────────────────────────────────────────────────────────┤
-│  address:     EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v  │
-│  data:        [mint_authority, supply, decimals, ...]       │
-│  owner:       TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA   │
-└─────────────────────────────────────────────────────────────┘
+| Field    | Value                                          |
+| -------- | ---------------------------------------------- |
+| address  | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+| data     | `[mint_authority, supply, decimals, ...]`      |
+| owner    | `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`  |
 
-Mint Data:
-  mint_authority:  Who can create more
-  supply:          About 8.3 billion USDC (December 2026)
-  decimals:        6 (1 USDC = 1,000,000 units)
-  freeze_authority: Who can freeze accounts
-```
+The mint data holds:
+
+| Field            | Value                                  |
+| ---------------- | -------------------------------------- |
+| mint_authority   | Who can create more                    |
+| supply           | About 8.3 billion USDC (December 2026) |
+| decimals         | 6 (1 USDC = 1,000,000 units)           |
+| freeze_authority | Who can freeze accounts                |
 
 ## Part 3: Programs are stateless
 
@@ -239,48 +214,24 @@ An **instruction** is a single operation: "call this program with these accounts
 
 ### Instruction structure
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                       Instruction                           │
-├─────────────────────────────────────────────────────────────┤
-│  program_id:    Which program to call                       │
-│  accounts:      List of accounts to pass                    │
-│  data:          Bytes telling the program what to do        │
-└─────────────────────────────────────────────────────────────┘
-
-Example: Transfer SOL
-┌─────────────────────────────────────────────────────────────┐
-│  program_id:    System Program (1111...1111)                │
-│  accounts:      [                                           │
-│                   { pubkey: Alice, is_signer: true,         │
-│                     is_writable: true },                    │
-│                   { pubkey: Bob, is_signer: false,          │
-│                     is_writable: true }                     │
-│                 ]                                           │
-│  data:          [2, 0, 0, 0,  // instruction type (transfer)│
-│                  64, 66, 15, 0, 0, 0, 0, 0]  // 1M lamports │
-└─────────────────────────────────────────────────────────────┘
-```
+![Instruction fields program_id, accounts and data, filled in for a SOL transfer from Alice to Bob through the System Program](static/instruction-transfer-sol.svg)
+*Each of the three fields on the left gets a concrete value on the right: the System Program, two accounts with their flags, and twelve data bytes.*
 
 ### Account permissions
 
 Each account in an instruction has two flags:
 
-```text
-is_signer:   Does this account need to sign the transaction?
-is_writable: Will this instruction modify this account?
+- `is_signer`: does this account need to sign the transaction?
+- `is_writable`: will this instruction modify this account?
 
-┌──────────────────┬───────────┬─────────────┐
-│     Account      │ is_signer │ is_writable │
-├──────────────────┼───────────┼─────────────┤
-│ Fee payer        │    Yes    │     Yes     │
-│ Sender's tokens  │    No     │     Yes     │
-│ Token owner      │    Yes    │     No      │
-│ Token receiver   │    No     │     Yes     │
-│ Token program    │    No     │     No      │
-│ Mint (read only) │    No     │     No      │
-└──────────────────┴───────────┴─────────────┘
-```
+| Account          | is_signer | is_writable |
+| ---------------- | --------- | ----------- |
+| Fee payer        | Yes       | Yes         |
+| Sender's tokens  | No        | Yes         |
+| Token owner      | Yes       | No          |
+| Token receiver   | No        | Yes         |
+| Token program    | No        | No          |
+| Mint (read only) | No        | No          |
 
 You declare these upfront because Solana's scheduler uses the flags to parallelize transactions. Two transactions that both read the same account can run in parallel. Two that write to it must be serialized.
 
@@ -290,39 +241,8 @@ A **transaction** bundles one or more instructions into an atomic unit.
 
 ### Transaction structure
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                       Transaction                           │
-├─────────────────────────────────────────────────────────────┤
-│  signatures:     [sig1, sig2, ...]    (64 bytes each)       │
-│                                                             │
-│  message:                                                   │
-│    ├── header:                                              │
-│    │     num_required_signatures: 2                         │
-│    │     num_readonly_signed: 0                             │
-│    │     num_readonly_unsigned: 2                           │
-│    │                                                        │
-│    ├── account_keys: [                                      │
-│    │     Alice,        // index 0, signer, writable         │
-│    │     Bob,          // index 1, signer, writable         │
-│    │     Token Account A,  // index 2, writable             │
-│    │     Token Account B,  // index 3, writable             │
-│    │     Token Program,    // index 4, read-only            │
-│    │     System Program,   // index 5, read-only            │
-│    │   ]                                                    │
-│    │                                                        │
-│    ├── recent_blockhash: "5eykt4UsFv8P8NJdTR..."           │
-│    │                                                        │
-│    └── instructions: [                                      │
-│          { program_id_index: 4,                             │
-│            account_indices: [2, 3, 0],                      │
-│            data: [3, ...] },   // Transfer tokens           │
-│          { program_id_index: 5,                             │
-│            account_indices: [0, 1],                         │
-│            data: [2, ...] }    // Transfer SOL              │
-│        ]                                                    │
-└─────────────────────────────────────────────────────────────┘
-```
+![Transaction structure: a signatures list, then a message with header, six indexed account keys, recent blockhash and two instructions that point at the Token Program and System Program keys](static/tx-structure.svg)
+*Instructions refer to programs and accounts by their index in account_keys, so the token transfer calls key 4 and the SOL transfer calls key 5.*
 
 ### Size, signers, blockhash and atomicity
 
@@ -336,12 +256,6 @@ Transaction: "Alice and Bob both approve this trade"
 ```
 
 Every transaction includes a recent blockhash as a timestamp. It prevents replay attacks (the same tx can't be submitted twice), and it makes transactions expire (they're valid for 150 blocks, about 30 seconds now that slots take 200ms).
-
-```text
-blockhash: "5eykt4UsFv8P8NJdTR..."  // From recent block
-           ↓
-After ~150 blocks, this transaction is invalid
-```
 
 Transactions are atomic: all instructions succeed or all fail, with no partial execution.
 
@@ -399,13 +313,8 @@ Example:
 
 Normal addresses are on the Ed25519 elliptic curve (they have private keys). PDAs must be **off** the curve (no private key possible).
 
-```text
-hash(seeds, program_id, 255) → On curve? → Has private key → BAD!
-hash(seeds, program_id, 254) → On curve? → Has private key → BAD!
-hash(seeds, program_id, 253) → Off curve? → No private key → GOOD! ✓
-
-The first bump that produces an off-curve address is the "canonical bump"
-```
+![Bump search: hashes with bumps 255 and 254 land on the curve and are rejected, the hash with bump 253 lands off the curve and is accepted](static/pda-bump.svg)
+*The search starts at bump 255 and counts down until the hash falls off the curve, here at 253.*
 
 ### How programs sign with PDAs
 
@@ -425,19 +334,8 @@ The runtime verifies:
 1. The PDA can be derived from these seeds + this program
 2. If yes, the program can modify this account
 
-```text
-┌──────────────────────────────────────────────────────────────┐
-│                        Runtime Check                         │
-│                                                              │
-│  Program: MyProgram (address: Abc123...)                     │
-│  Trying to modify: 8xK2v9bLqNmV5... (PDA)                   │
-│                                                              │
-│  Verify: hash(["vault", Alice], Abc123..., 253) = 8xK2v9b?  │
-│           ↓                                                  │
-│          YES → Program can modify this account               │
-│          NO  → Access denied                                 │
-└──────────────────────────────────────────────────────────────┘
-```
+![Runtime check: MyProgram wants to modify PDA 8xK2v9bLqNmV5..., the runtime recomputes the hash from the seeds, and the result either allows the change or denies access](static/pda-runtime-check.svg)
+*The runtime recomputes the PDA from the seeds and the calling program, and only a match lets the program modify the account.*
 
 ### PDA example: token vault
 
@@ -468,55 +366,29 @@ ATA address = derive(Alice's wallet, USDC mint, ATA program)
 Anyone can compute Alice's USDC address without asking Alice.
 ```
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  Associated Token Account Derivation                        │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  Inputs:                                                    │
-│    wallet_address:  Alice (7EcDh...)                        │
-│    mint_address:    USDC (EPjFW...)                         │
-│    ata_program:     ATokenGPvbdGVxr...                      │
-│                                                             │
-│  PDA = find_program_address(                                │
-│          [Alice, Token Program, USDC],                      │
-│          ATA Program                                        │
-│        )                                                    │
-│                                                             │
-│  Output:                                                    │
-│    Alice's USDC ATA: 9WzDX... (deterministic!)              │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
-```
+![Associated token account derivation: Alice's wallet, the USDC mint and the ATA program go into find_program_address, which returns Alice's USDC ATA 9WzDX...](static/ata-derivation.svg)
+*The three inputs at the top fully determine the address at the bottom, so anyone can recompute it.*
 
 ### Token transfer flow
 
-```text
-Alice sends 100 USDC to Bob:
+Alice sends 100 USDC to Bob. The transaction carries one signature (Alice's) and one instruction for the Token Program, with these accounts:
 
-┌──────────────────────────────────────────────────────────────┐
-│  Transaction                                                 │
-├──────────────────────────────────────────────────────────────┤
-│  Signatures: [Alice's signature]                             │
-│                                                              │
-│  Instruction:                                                │
-│    program: Token Program                                    │
-│    accounts:                                                 │
-│      - Alice's USDC ATA (writable)                          │
-│      - Bob's USDC ATA (writable)                            │
-│      - Alice's wallet (signer)                              │
-│    data: Transfer { amount: 100_000_000 }  // 100 USDC      │
-│                                            // (6 decimals)   │
-└──────────────────────────────────────────────────────────────┘
+| Account          | Flag     |
+| ---------------- | -------- |
+| Alice's USDC ATA | writable |
+| Bob's USDC ATA   | writable |
+| Alice's wallet   | signer   |
 
-Token Program executes:
-  1. Check: Alice signed?                    ✓
-  2. Check: Alice's ATA owned by Token Prog? ✓
-  3. Check: Alice's ATA owner == Alice?      ✓
-  4. Check: Alice's balance >= 100?          ✓
-  5. Alice's ATA: amount -= 100_000_000
-  6. Bob's ATA: amount += 100_000_000
-```
+The instruction data is `Transfer { amount: 100_000_000 }`, which is 100 USDC at 6 decimals.
+
+The Token Program executes:
+
+1. Check: Alice signed?
+2. Check: Alice's ATA owned by Token Program?
+3. Check: Alice's ATA owner == Alice?
+4. Check: Alice's balance >= 100?
+5. Alice's ATA: `amount -= 100_000_000`
+6. Bob's ATA: `amount += 100_000_000`
 
 ## Part 8: Transaction lifecycle
 
@@ -615,34 +487,8 @@ await connection.confirmTransaction(signature, "confirmed");
 
 ### What gets sent
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│  Raw Transaction (serialized)                               │
-├─────────────────────────────────────────────────────────────┤
-│  01                        // 1 signature                   │
-│  [64 bytes: Alice's sig]                                    │
-│                                                             │
-│  01                        // 1 signer required             │
-│  00                        // 0 read-only signers           │
-│  01                        // 1 read-only non-signer        │
-│                                                             │
-│  04                        // 4 accounts                    │
-│  [32 bytes: Alice wallet]  // index 0, signer, writable     │
-│  [32 bytes: Alice ATA]     // index 1, writable             │
-│  [32 bytes: Bob ATA]       // index 2, writable             │
-│  [32 bytes: Token Program] // index 3, read-only            │
-│                                                             │
-│  [32 bytes: recent blockhash]                               │
-│                                                             │
-│  01                        // 1 instruction                 │
-│  03                        // program index (Token Program) │
-│  03                        // 3 accounts in instruction     │
-│  01 02 00                  // account indices               │
-│  09                        // data length                   │
-│  03                        // instruction type (Transfer)   │
-│  [8 bytes: 100_000_000]    // amount                        │
-└─────────────────────────────────────────────────────────────┘
-```
+![Serialized USDC transfer, byte by byte: signature count and signature, three header bytes, four account keys, recent blockhash, and one Token Program instruction](static/raw-tx-bytes.svg)
+*Read the serialized transaction from top to bottom: each one-byte count comes right before the items it counts.*
 
 ## Summary diagram
 

@@ -23,21 +23,8 @@ Containers make networking hard in five ways:
 
 Traditional networking wasn't built for this, so new layers got built on top.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                     Your Application                        │
-├─────────────────────────────────────────────────────────────┤
-│                    Kubernetes Services                      │
-├─────────────────────────────────────────────────────────────┤
-│              CNI Plugin (Cilium / Calico)                   │
-├─────────────────────────────────────────────────────────────┤
-│           Overlay Network (VXLAN) or Direct Routing         │
-├─────────────────────────────────────────────────────────────┤
-│              iptables / nftables / eBPF                     │
-├─────────────────────────────────────────────────────────────┤
-│                    Linux Kernel                             │
-└─────────────────────────────────────────────────────────────┘
-```
+![Container networking stack from top to bottom: your application, Kubernetes Services, CNI plugin (Cilium / Calico), overlay network (VXLAN) or direct routing, iptables / nftables / eBPF, Linux kernel](static/container-networking-stack.svg)
+*Each layer builds on the one below it, and the post works up from the kernel.*
 
 I'll go bottom-up.
 
@@ -111,21 +98,8 @@ The problem is that with thousands of services you get tens of thousands of ipta
 
 On a single machine, containers can talk through a bridge. Across hosts it gets harder:
 
-```text
-Host A (10.0.0.1)              Host B (10.0.0.2)
-┌─────────────────┐            ┌─────────────────┐
-│ Pod 10.244.1.5  │            │ Pod 10.244.2.8  │
-│       │         │            │       │         │
-│    ┌──┴──┐      │            │    ┌──┴──┐      │
-│    │bridge│     │            │    │bridge│     │
-│    └──┬──┘      │            │    └──┬──┘      │
-│       │         │            │       │         │
-│    ┌──┴──┐      │            │    ┌──┴──┐      │
-│    │eth0 │      │            │    │eth0 │      │
-└────┴──┬──┴──────┘            └────┴──┬──┴──────┘
-        │                              │
-        └──────── Network ─────────────┘
-```
+![Host A (10.0.0.1) with Pod 10.244.1.5, bridge and eth0, and Host B (10.0.0.2) with Pod 10.244.2.8, bridge and eth0, joined by a network that knows only the host addresses](static/multi-host-pods.svg)
+*Each pod sits behind its host's bridge and eth0, and the network between the hosts only knows the node addresses.*
 
 Pod 10.244.1.5 wants to reach Pod 10.244.2.8, but the physical network only knows about 10.0.0.1 and 10.0.0.2. It has no idea what 10.244.x.x addresses are.
 
@@ -138,38 +112,13 @@ There are two ways to fix that:
 
 VXLAN wraps Layer 2 frames inside UDP packets that are routed over the Layer 3 network:
 
-```text
-Original Packet (from pod):
-┌─────────────────────────────────────────┐
-│ Eth │ IP Header    │ TCP │   Payload   │
-│ Hdr │ Src: 10.244.1.5                   │
-│     │ Dst: 10.244.2.8                   │
-└─────────────────────────────────────────┘
-
-After VXLAN Encapsulation:
-┌────────────────────────────────────────────────────────────────┐
-│ Outer │ Outer IP    │ UDP  │ VXLAN │ Original Packet          │
-│ Eth   │ Src: 10.0.0.1      │ 4789  │ VNI   │ (unchanged)       │
-│       │ Dst: 10.0.0.2      │       │       │                   │
-└────────────────────────────────────────────────────────────────┘
-```
+![The original pod packet (Ethernet, IP 10.244.1.5 to 10.244.2.8, TCP, payload) is carried unchanged after outer Ethernet, outer IP 10.0.0.1 to 10.0.0.2, UDP 4789 and VXLAN VNI headers](static/vxlan-encapsulation.svg)
+*The pod packet rides unchanged behind four new headers addressed from node 10.0.0.1 to node 10.0.0.2 on UDP port 4789.*
 
 A VTEP (VXLAN Tunnel Endpoint) handles encapsulation and decapsulation:
 
-```text
-Pod A                VTEP A                    VTEP B              Pod B
-10.244.1.5           10.0.0.1                  10.0.0.2            10.244.2.8
-   │                    │                         │                   │
-   │ packet to          │                         │                   │
-   │ 10.244.2.8         │                         │                   │
-   │───────────────────>│                         │                   │
-   │                    │ encapsulate             │                   │
-   │                    │ UDP to 10.0.0.2:4789    │                   │
-   │                    │────────────────────────>│                   │
-   │                    │                         │ decapsulate       │
-   │                    │                         │──────────────────>│
-   │                    │                         │                   │
-```
+![Sequence: Pod A 10.244.1.5 sends a packet to 10.244.2.8 to VTEP A 10.0.0.1, which encapsulates it as UDP to 10.0.0.2:4789, and VTEP B decapsulates it and delivers it to Pod B](static/vtep-flow.svg)
+*Only the hop between the two VTEPs carries the encapsulated UDP packet.*
 
 ### VXLAN identifier (VNI)
 
@@ -226,44 +175,8 @@ bridge fdb append 00:00:00:00:00:00 dev vxlan0 dst 10.0.0.2
 
 eBPF (extended Berkeley Packet Filter) lets you run sandboxed programs inside the Linux kernel without changing kernel code or loading kernel modules.
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                       User Space                            │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │            Your eBPF Program (C)                     │   │
-│  │                      │                               │   │
-│  │                      ▼                               │   │
-│  │               LLVM Compiler                          │   │
-│  │                      │                               │   │
-│  │                      ▼                               │   │
-│  │              eBPF Bytecode                           │   │
-│  └──────────────────────┼───────────────────────────────┘   │
-│                         │ bpf() syscall                     │
-└─────────────────────────┼───────────────────────────────────┘
-                          │
-┌─────────────────────────┼───────────────────────────────────┐
-│                         ▼                                   │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │                  eBPF Verifier                        │  │
-│  │  • No infinite loops                                  │  │
-│  │  • No out-of-bounds memory access                     │  │
-│  │  • No dangerous kernel functions                      │  │
-│  └──────────────────────┬───────────────────────────────┘  │
-│                         │                                   │
-│                         ▼                                   │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │                  JIT Compiler                         │  │
-│  │          (Bytecode → Native Machine Code)            │  │
-│  └──────────────────────┬───────────────────────────────┘  │
-│                         │                                   │
-│                         ▼                                   │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              Attached to Kernel Hook                  │  │
-│  │       (XDP, tc, kprobe, tracepoint, etc.)            │  │
-│  └──────────────────────────────────────────────────────┘  │
-│                       Kernel Space                          │
-└─────────────────────────────────────────────────────────────┘
-```
+![An eBPF program in C is compiled by LLVM to bytecode in user space, loaded with the bpf() syscall, checked by the verifier, JIT-compiled and attached to a kernel hook](static/ebpf-load-pipeline.svg)
+*Every program enters the kernel through the bpf() syscall and has to pass the verifier before it is JIT-compiled and attached.*
 
 ### Why eBPF is powerful
 
@@ -275,37 +188,8 @@ eBPF (extended Berkeley Packet Filter) lets you run sandboxed programs inside th
 
 ### eBPF networking hooks
 
-```text
-Packet arrives
-      │
-      ▼
-┌─────────────┐
-│    XDP      │ ← Earliest possible hook, before SKB allocation
-│  (eXpress   │   Can DROP, PASS, TX, REDIRECT, or ABORTED
-│ Data Path)  │   Runs at driver level, ~10M packets/sec possible
-└──────┬──────┘
-       │
-       ▼
-┌─────────────┐
-│  tc ingress │ ← After SKB (socket buffer) allocation
-│   (Traffic  │   Full packet parsing available
-│  Control)   │   Can modify, redirect, or drop
-└──────┬──────┘
-       │
-       ▼
-  Netfilter/iptables
-       │
-       ▼
-  Routing decision
-       │
-       ▼
-┌─────────────┐
-│  tc egress  │ ← Before packet leaves
-└──────┬──────┘
-       │
-       ▼
-  Packet sent
-```
+![Packet path through XDP, tc ingress, Netfilter/iptables, the routing decision and tc egress, with notes on what each eBPF hook can do](static/ebpf-network-hooks.svg)
+*XDP sees the packet first, before the kernel allocates an SKB, and the blue boxes mark where eBPF programs attach.*
 
 ### XDP: maximum performance
 
@@ -416,31 +300,8 @@ Calico is a CNI (Container Network Interface) plugin that provides networking an
 
 Instead of overlays, Calico uses BGP (Border Gateway Protocol) to distribute pod routes:
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                    Physical Network / Router                │
-│                                                             │
-│    "10.244.1.0/24 via 10.0.0.1"                            │
-│    "10.244.2.0/24 via 10.0.0.2"                            │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-          ┌────────────────┴────────────────┐
-          │                                 │
-┌─────────┴─────────┐             ┌─────────┴─────────┐
-│    Host A         │             │    Host B         │
-│    10.0.0.1       │             │    10.0.0.2       │
-│                   │             │                   │
-│ ┌───────────────┐ │             │ ┌───────────────┐ │
-│ │ BIRD (BGP)    │ │◄───BGP────►│ │ BIRD (BGP)    │ │
-│ │               │ │             │ │               │ │
-│ │ Announces:    │ │             │ │ Announces:    │ │
-│ │ 10.244.1.0/24 │ │             │ │ 10.244.2.0/24 │ │
-│ └───────────────┘ │             │ └───────────────┘ │
-│                   │             │                   │
-│   Pod             │             │   Pod             │
-│   10.244.1.5      │             │   10.244.2.8      │
-└───────────────────┘             └───────────────────┘
-```
+![Host A and Host B each run BIRD, which announces the node's pod CIDR over BGP, and the physical router learns 10.244.1.0/24 via 10.0.0.1 and 10.244.2.0/24 via 10.0.0.2](static/calico-bgp.svg)
+*Each BIRD announces its own node's pod CIDR, and the router learns which node to send each /24 to.*
 
 Each node runs BIRD, a BGP daemon that:
 
@@ -459,34 +320,8 @@ The /24 per node keeps the example simple. By default Calico's IPAM hands out /2
 
 ### Calico architecture
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                      Kubernetes API                         │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-┌──────────────────────────┴──────────────────────────────────┐
-│                      calico/kube-controllers                │
-│          Syncs network policies from K8s to Calico          │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-          ┌────────────────┼────────────────┐
-          │                │                │
-┌─────────┴────────┐ ┌─────┴──────┐ ┌───────┴──────┐
-│   Felix          │ │   Felix    │ │    Felix     │
-│   (per node)     │ │            │ │              │
-│                  │ │            │ │              │
-│ • Programs routes│ │            │ │              │
-│ • Programs       │ │            │ │              │
-│   iptables/eBPF  │ │            │ │              │
-│ • Enforces       │ │            │ │              │
-│   policies       │ │            │ │              │
-└─────────┬────────┘ └─────┬──────┘ └───────┬──────┘
-          │                │                │
-┌─────────┴────────┐ ┌─────┴──────┐ ┌───────┴──────┐
-│   BIRD (BGP)     │ │   BIRD     │ │    BIRD      │
-│   Daemon         │ │            │ │              │
-└──────────────────┘ └────────────┘ └──────────────┘
-```
+![Calico architecture: Kubernetes API feeds calico/kube-controllers, which feeds every node, and each node runs Felix and a BIRD BGP daemon](static/calico-architecture.svg)
+*kube-controllers feeds every node, and each node runs its own Felix and BIRD.*
 
 Felix is the agent on each node. It watches for NetworkPolicy changes, programs iptables/eBPF rules, and manages routes. BIRD is the BGP daemon that distributes the routes.
 
@@ -545,57 +380,18 @@ Cilium is a CNI plugin built from the ground up on eBPF. Calico added eBPF as an
 
 ### Cilium architecture
 
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                    Kubernetes API                           │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-┌──────────────────────────┴──────────────────────────────────┐
-│                    Cilium Operator                          │
-│        • Manages CiliumNode CRDs                            │
-│        • IPAM allocation                                    │
-│        • Garbage collection                                 │
-└──────────────────────────┬──────────────────────────────────┘
-                           │
-          ┌────────────────┼────────────────┐
-          │                │                │
-┌─────────┴────────┐ ┌─────┴──────┐ ┌───────┴──────┐
-│   Cilium Agent   │ │   Agent    │ │    Agent     │
-│   (per node)     │ │            │ │              │
-│                  │ │            │ │              │
-│ • Loads eBPF     │ │            │ │              │
-│   programs       │ │            │ │              │
-│ • Manages eBPF   │ │            │ │              │
-│   maps           │ │            │ │              │
-│ • Identity       │ │            │ │              │
-│   management     │ │            │ │              │
-└─────────┬────────┘ └─────┬──────┘ └───────┬──────┘
-          │                │                │
-          ▼                ▼                ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    eBPF Programs in Kernel                  │
-│                                                             │
-│   XDP ──► tc ingress ──► Routing ──► tc egress             │
-│                                                             │
-│   eBPF Maps:                                                │
-│   • Endpoint map (pod identity → IP)                        │
-│   • Policy map (identity → allowed identities)              │
-│   • NAT map (service VIP → backend pods)                    │
-│   • Connection tracking map                                 │
-└─────────────────────────────────────────────────────────────┘
-```
+![Cilium architecture: Kubernetes API feeds the Cilium Operator, which feeds a Cilium Agent on each node, and the agents load eBPF programs (XDP, tc ingress, routing, tc egress) and eBPF maps into the kernel](static/cilium-architecture.svg)
+*The agent on each node loads the eBPF programs and maps that do the packet work in the kernel.*
 
 ### Identity-based security
 
 Cilium's security model uses identities instead of IP addresses. Each pod gets an identity based on its labels:
 
-```text
-Pod Labels                    Cilium Identity
-─────────────────────────────────────────────
-app=frontend, env=prod   →    Identity 12345
-app=backend, env=prod    →    Identity 12346
-app=frontend, env=dev    →    Identity 12347
-```
+| Pod labels             | Cilium identity |
+| ---------------------- | --------------- |
+| app=frontend, env=prod | 12345           |
+| app=backend, env=prod  | 12346           |
+| app=frontend, env=dev  | 12347           |
 
 When a packet arrives, Cilium:
 
@@ -603,15 +399,8 @@ When a packet arrives, Cilium:
 2. Looks up destination identity
 3. Checks policy map: is (src_identity → dst_identity) allowed?
 
-```text
-┌──────────────┐         ┌──────────────┐
-│   frontend   │         │   backend    │
-│  ID: 12345   │────────►│  ID: 12346   │
-└──────────────┘         └──────────────┘
-                   │
-                   ▼
-    Policy Map: {12345 → 12346: ALLOW}
-```
+![Frontend with identity 12345 sends to backend with identity 12346, and the connection is checked against the policy map entry 12345 to 12346 ALLOW](static/cilium-identity-policy.svg)
+*The check compares two identities, so pod IP addresses never enter the decision.*
 
 This holds up better than IP-based rules. IP addresses change constantly (pod restarts, scaling), while labels are stable and semantic, so policy doesn't break when pods move.
 
@@ -679,30 +468,8 @@ TIMESTAMP             SOURCE                    DESTINATION              VERDICT
 
 Cilium can replace sidecar proxies (like Envoy in Istio):
 
-```text
-Traditional Service Mesh:
-┌─────────────────────────────────┐
-│           Pod                   │
-│  ┌───────────┐  ┌───────────┐  │
-│  │   App     │──│  Envoy    │──│──► Network
-│  │           │  │  Sidecar  │  │
-│  └───────────┘  └───────────┘  │
-└─────────────────────────────────┘
-  Extra container, extra latency, extra memory
-
-Cilium Service Mesh:
-┌─────────────────────────────────┐
-│           Pod                   │
-│  ┌───────────┐                  │
-│  │   App     │─────────────────│──► Network
-│  └───────────┘                  │     │
-└─────────────────────────────────┘     │
-                                        │
-                   eBPF handles L3/L4   │
-                   in kernel, one Envoy │
-                   per node handles L7  │
-                                        ▼
-```
+![Traditional service mesh with an App and an Envoy sidecar inside every pod, compared with Cilium where the App talks to eBPF in the kernel for L3/L4 and HTTP or gRPC traffic that needs L7 goes to one Envoy per node](static/sidecar-vs-cilium-mesh.svg)
+*The sidecar lives in every pod, while Cilium handles L3/L4 in the kernel and sends only L7 traffic to one Envoy per node.*
 
 You don't need a sidecar in every pod. eBPF handles L3/L4 in the kernel. HTTP and gRPC traffic that needs L7 handling is redirected to an Envoy proxy that Cilium runs once per node.
 
@@ -756,21 +523,8 @@ Choose Cilium when:
 
 A common path looks like this:
 
-```text
-iptables/kube-proxy
-        │
-        │ Scale issues, need policies
-        ▼
-    Calico (iptables)
-        │
-        │ Need better performance, observability
-        ▼
-    Calico (eBPF) or Cilium
-        │
-        │ Need L7 policies, service mesh
-        ▼
-      Cilium
-```
+![Migration path from iptables/kube-proxy to Calico (iptables), then Calico (eBPF) or Cilium, then Cilium, with the reason for each step](static/migration-path.svg)
+*Each step is driven by the need written next to its arrow.*
 
 ## Quick reference
 
