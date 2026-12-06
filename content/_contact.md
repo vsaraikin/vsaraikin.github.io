@@ -1,5 +1,8 @@
 ---
 title: "Contact"
+build:
+  render: never
+  list: never
 ---
 
 Contacts:
