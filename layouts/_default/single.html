@@ -145,6 +145,34 @@
     border-radius: 0;
   }
 
+  /* Click-to-zoom, see static/js/zoom.js */
+  .post-content img { cursor: zoom-in; }
+  .post-content a img { cursor: pointer; }
+  .zoom-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(251, 251, 251, 0);
+    cursor: zoom-out;
+    transition: background-color 280ms ease;
+  }
+  .zoom-overlay.is-open { background: rgba(251, 251, 251, 0.96); }
+  .zoom-clone {
+    position: fixed;
+    z-index: 1001;
+    margin: 0;
+    max-width: none;
+    border-radius: 4px;
+    background: #fff;
+    cursor: zoom-out;
+    transform-origin: 0 0;
+    transition: transform 280ms cubic-bezier(0.2, 0, 0, 1);
+    will-change: transform;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .zoom-overlay, .zoom-clone { transition: none; }
+  }
+
   @media (max-width: 768px) {
     .post-content img {
       width: 100%;
@@ -191,4 +219,5 @@
   
   <a href="{{ "/" | relURL }}" class="back-link">← Back to home</a>
 </div>
+<script src="{{ "js/zoom.js" | relURL }}" defer></script>
 {{ end }}
