@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Pick the theme before first paint (see static/js/theme.js for the rules)
+      (function () {
+        var m; try { m = localStorage.getItem('theme'); } catch (e) {}
+        var h = new Date().getHours();
+        document.documentElement.dataset.theme =
+          m === 'light' || m === 'dark' ? m : (h >= 7 && h < 20 ? 'light' : 'dark');
+      })();
+    </script>
     <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} | {{ .Site.Title }}{{ end }}</title>
     <meta name="description" content="{{ if .Description }}{{ .Description }}{{ else }}{{ .Site.Params.description }}{{ end }}" />
     <link rel="canonical" href="{{ .Permalink }}" />
@@ -39,6 +48,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Source+Serif+Pro:wght@400;600&family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ "css/code.css" | relURL }}">
+    <link rel="stylesheet" href="{{ "css/theme.css" | relURL }}">
 
     <style>
       body {
@@ -209,6 +219,8 @@
     </style>
   </head>
   <body>
+    <button class="theme-toggle" type="button" hidden></button>
+    <script src="{{ "js/theme.js" | relURL }}"></script>
     <div class="container">
       {{ block "main" . }}{{ end }}
     </div>

@@ -1,0 +1,123 @@
+/* Dark theme and the theme switch.
+   html[data-theme] is set by the inline script in baseof.html before first paint;
+   static/js/theme.js handles the button and the auto (time of day) mode.
+   Selectors start with :root[data-theme="dark"] so they beat the per-template
+   <style> blocks regardless of order. */
+
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --code-bg: #211f1d;
+  --code-border: #34312d;
+  --code-head: #282623;
+  --code-fg: #e3dfd8;
+  --code-muted: #9c968c;
+  --code-keyword: #e8927d;
+  --code-string: #a3cf94;
+  --code-number: #e6ad75;
+  --code-func: #8fbde0;
+  --code-type: #c7a8ea;
+  --code-punct: #aaa49a;
+  --code-hl: #36312a;
+}
+
+/* Smooth cross-fade only while switching, never on page load */
+.theme-anim, .theme-anim * {
+  transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease, filter 300ms ease !important;
+}
+
+/* Page */
+:root[data-theme="dark"] body { background-color: #191817; color: #cfcbc4; }
+
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] .post-title,
+:root[data-theme="dark"] .posts-title,
+:root[data-theme="dark"] .post-content h2,
+:root[data-theme="dark"] .post-content h3,
+:root[data-theme="dark"] .works-title,
+:root[data-theme="dark"] .work-link,
+:root[data-theme="dark"] .post-link,
+:root[data-theme="dark"] .post-toc summary { color: #e6e2dc; }
+
+:root[data-theme="dark"] a,
+:root[data-theme="dark"] .publication,
+:root[data-theme="dark"] .back-link,
+:root[data-theme="dark"] .post-link:hover .post-item-title { color: #d9a597; }
+:root[data-theme="dark"] a:hover,
+:root[data-theme="dark"] .back-link:hover { color: #f0c4b8; }
+:root[data-theme="dark"] .work-link,
+:root[data-theme="dark"] .post-link { color: #e6e2dc; }
+
+:root[data-theme="dark"] .year,
+:root[data-theme="dark"] .description,
+:root[data-theme="dark"] .post-item-date { color: #8d887f; }
+:root[data-theme="dark"] .post-date,
+:root[data-theme="dark"] .post-tags,
+:root[data-theme="dark"] .post-description,
+:root[data-theme="dark"] .posts-description,
+:root[data-theme="dark"] .post-item-description,
+:root[data-theme="dark"] .post-content em,
+:root[data-theme="dark"] .post-content img + em { color: #9d988f; }
+
+:root[data-theme="dark"] .contact,
+:root[data-theme="dark"] .post-item,
+:root[data-theme="dark"] .post-toc,
+:root[data-theme="dark"] .post-content th,
+:root[data-theme="dark"] .post-content td { border-color: #2f2d2a; }
+:root[data-theme="dark"] .post-content th { border-bottom-color: #4a4641; }
+:root[data-theme="dark"] hr { border-color: #2f2d2a; }
+
+/* Code (the rest comes from the variables above) */
+:root[data-theme="dark"] .code-copy:hover { background: #34312d; }
+:root[data-theme="dark"] .code-copy:focus-visible { outline-color: #d9a597; }
+:root[data-theme="dark"] .post-content p code,
+:root[data-theme="dark"] .post-content li code,
+:root[data-theme="dark"] .post-content td code,
+:root[data-theme="dark"] .post-content h2 code,
+:root[data-theme="dark"] .post-content h3 code,
+:root[data-theme="dark"] p code,
+:root[data-theme="dark"] li code { color: #e8ad9c; background: #2a2724; }
+:root[data-theme="dark"] .post-content a code { color: inherit; }
+:root[data-theme="dark"] .chroma .ln,
+:root[data-theme="dark"] .chroma .lnt { color: #6d685f; }
+:root[data-theme="dark"] .chroma .gi { background: #263524; }
+:root[data-theme="dark"] .chroma .gd { background: #3d2621; }
+
+/* Diagrams and charts are drawn dark-on-white. Inverting lightness and rotating
+   the hue back keeps their colours recognisable on a dark page. Photos stay as is. */
+:root[data-theme="dark"] .post-content img[src$=".svg"],
+:root[data-theme="dark"] .zoom-clone[src$=".svg"] {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+:root[data-theme="dark"] .post-content img:not([src$=".svg"]) { filter: brightness(0.9); }
+
+/* Click-to-zoom */
+:root[data-theme="dark"] .zoom-overlay.is-open { background: rgba(25, 24, 23, 0.96); }
+:root[data-theme="dark"] .zoom-clone { background: transparent; }
+:root[data-theme="dark"] .zoom-clone[src$=".svg"] { background: #fff; }
+
+/* The switch */
+.theme-toggle {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font: 500 12px/1 'Inter', sans-serif;
+  letter-spacing: 0.02em;
+  color: #8a8a8a;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background-color .15s ease;
+}
+.theme-toggle:hover { color: #4a4b4f; border-color: #e5e5e5; }
+.theme-toggle:focus-visible { outline: 2px solid #8f6a60; outline-offset: 2px; }
+.theme-toggle svg { width: 15px; height: 15px; display: block; }
+:root[data-theme="dark"] .theme-toggle { color: #8d887f; }
+:root[data-theme="dark"] .theme-toggle:hover { color: #e6e2dc; border-color: #34312d; }
+:root[data-theme="dark"] .theme-toggle:focus-visible { outline-color: #d9a597; }
+@media (max-width: 768px) { .theme-toggle { top: 10px; right: 12px; } }
